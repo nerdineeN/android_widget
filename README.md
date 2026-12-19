@@ -4,12 +4,12 @@ High fantasy art for Melissa's Android home screen, plus **Moonlit Dragon**, a l
 
 ## Moonlit Dragon live wallpaper
 
-A little dragon flies around a moonlit castle (`images/moonlit-castle-wisteria.png`).
+A little dragon flies around a castle valley painted four ways: morning, midday, sunset and night (`images/castle-valley-*.png`).
 
 - **The dragon** beats its wings, ripples its tail, banks into turns and trails gold sparkles. Tap an empty spot on your home screen and it flies there.
 - **The moon** shows tonight's real phase, worked out on the phone (no internet needed). The castle spires stay in front of it.
 - **The sky follows your weather**: clouds drift past behind the castle, and there is rain with ripples on the river, snow, fog, or lightning in a storm. Wind speeds up the clouds, slants the rain, and blows wisteria petals and leaves across the screen.
-- **Day turns into night**: the light follows your real sunrise and sunset. It builds slowly in the morning to a soft lavender day, glows gold at sunset, then fades into the moonlit night.
+- **Day turns into night**: the four paintings follow your real sunrise and sunset, each slowly fading into the next: night, soft morning (from dawn), bright midday (about 3 hours after sunrise), sunset (about 2 hours before sunset), then night again (about an hour after).
 - **Little touches**: castle windows and lanterns flicker, the waterfalls run, the river glints in the moonlight, and fireflies come out on clear nights.
 - **Location**: weather is for your phone's location if you allow it, otherwise Las Vegas. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no account).
 - **Battery**: it only draws while you can see it (30 frames a second, 15 in battery saver) and checks the weather at most every 30 minutes.
@@ -39,13 +39,14 @@ Kotlin, no extra libraries. `app/src/main/java/com/nerdineen/moonlitdragon/`:
 | File | What it does |
 | --- | --- |
 | `DragonWallpaperService.kt` | The wallpaper itself: draw loop, pausing when hidden, taps |
-| `Scene.kt` | Draws the painting, moon shadow, sky, clouds, weather and ambient effects |
+| `Scene.kt` | Draws the paintings, moon shadow, sky, clouds, weather and ambient effects |
+| `Keyframes.kt` | The four paintings and where things are in each |
 | `Dragon.kt` | The dragon's flight path and the mesh that bends its wings and tail |
 | `MoonPhase.kt` | Moon phase from the date |
 | `Weather.kt`, `Env.kt` | Location, Open-Meteo weather, time of day |
 | `SettingsActivity.kt` | The app screen |
 
-`app/src/main/assets/` holds the painting plus masks made from it: `sky_mask.png` (where the sky is, so clouds pass behind the castle), `moon_mask.png` (the moon without the spires in front) and `lights.png` (windows and lanterns that flicker).
+`app/src/main/assets/` holds the four paintings (`kf_*.jpg`) plus masks made from them: `sky_*.png` (where the sky is, so clouds pass behind the castle), `moon_night.png` (the moon without the spires in front) and `lights_*.png` (windows and lanterns that flicker). `Keyframes.kt` lists where the waterfalls, lanterns and water are in each painting.
 
 GitHub Actions (`.github/workflows/build-apk.yml`) builds the app on every push and puts the newest APK at the download link above. `app/debug.keystore` is a throwaway, non-secret signing key kept so updates install over earlier versions.
 
@@ -71,4 +72,5 @@ GitHub Actions (`.github/workflows/build-apk.yml`) builds the app on every push 
 | `images/knight-castle-cliff.png` | Art (knight overlooking a castle) |
 | `images/dragon-sprite-right.png` | Dragon cut out of dragon-castle-wide (transparent), facing right, for the moving dragon widget |
 | `images/dragon-sprite-left.png` | Same dragon, facing left |
-| `images/moonlit-castle-wisteria.png` | Background of the Moonlit Dragon live wallpaper |
+| `images/moonlit-castle-wisteria.png` | First background of the live wallpaper |
+| `images/castle-valley-morning.png`, `-midday`, `-sunset`, `-night` | The four paintings the live wallpaper moves through each day |

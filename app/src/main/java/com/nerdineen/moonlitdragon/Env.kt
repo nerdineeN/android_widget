@@ -17,7 +17,15 @@ data class Env(
     val moon: MoonInfo,
     val southern: Boolean,
     val fastDay: Boolean = false,
+    /** Which paintings show: [kfFrom] fading into [kfTo] by [kfMix]. 0 night, 1 morning, 2 midday, 3 sunset. */
+    val kfFrom: Int = 0,
+    val kfTo: Int = 0,
+    val kfMix: Float = 0f,
 ) {
+    /** How much of painting [k] is showing, 0..1. */
+    fun weight(k: Int): Float = (if (kfFrom == k) 1f - kfMix else 0f) + (if (kfTo == k) kfMix else 0f)
+    val dominant get() = if (kfMix < 0.5f) kfFrom else kfTo
+
     val rainy get() = sky == Sky.RAIN || sky == Sky.DRIZZLE || sky == Sky.STORM
     val overcast get() = sky != Sky.CLEAR && sky != Sky.PARTLY
 
@@ -55,17 +63,19 @@ data class Env(
             val sunset = (w?.sunsetMin ?: 1020).toFloat()
             val m1 = nowMin - sunrise
             val m2 = nowMin - sunset
-            // The light builds slowly from first light to full day (about two
-            // hours), golden hour glows warm, and dusk fades into night.
-            var dayness = smooth(min(ramp(m1, -40f, 110f), ramp(-m2, -40f, 110f)))
-            var twilight = maxOf(bump(m1 - 5f), bump(m2 + 5f))
-            var morning = abs(m1) < abs(m2)
-            when (overrideTime) {
-                1 -> { dayness = 1f; twilight = 0f }
-                2 -> { dayness = 0.4f; twilight = 1f; morning = true }
-                3 -> { dayness = 0.4f; twilight = 1f; morning = false }
-                4 -> { dayness = 0f; twilight = 0f }
+            // The four paintings take turns through the day: night, a soft
+            // morning, bright midday and sunset, each fading into the next.
+            val (from, to, mix) = when (overrideTime) {
+                1 -> Triple(MIDDAY, MIDDAY, 0f)
+                2 -> Triple(MORNING, MORNING, 0f)
+                3 -> Triple(SUNSET, SUNSET, 0f)
+                4 -> Triple(NIGHT, NIGHT, 0f)
+                else -> paintingsAt(nowMin, sunrise, sunset)
             }
+            fun blend(v: FloatArray) = v[from] + (v[to] - v[from]) * mix
+            val dayness = blend(DAY)
+            val twilight = blend(TWI)
+            val morning = from == MORNING || to == MORNING || (abs(m1) < abs(m2) && from == NIGHT && to == NIGHT)
             val wind = when (overrideWind) {
                 1 -> 2f
                 2 -> 28f
@@ -82,9 +92,33 @@ data class Env(
                 intensity = intensity,
                 windKmh = wind,
                 fastDay = overrideTime == FAST_DAY,
+                kfFrom = from, kfTo = to, kfMix = mix,
                 moon = MoonPhase.at(nowMs),
                 southern = lat < 0,
             )
+        }
+
+        const val NIGHT = 0
+        const val MORNING = 1
+        const val MIDDAY = 2
+        const val SUNSET = 3
+        private val DAY = floatArrayOf(0f, 0.75f, 1f, 0.35f)
+        private val TWI = floatArrayOf(0f, 0.5f, 0f, 1f)
+
+        /** Minutes are minutes after local midnight. */
+        fun paintingsAt(t: Float, sr: Float, ss: Float): Triple<Int, Int, Float> {
+            fun fade(a: Float, b: Float) = smooth(((t - a) / (b - a)).coerceIn(0f, 1f))
+            return when {
+                t < sr - 50f -> Triple(NIGHT, NIGHT, 0f)
+                t < sr + 5f -> Triple(NIGHT, MORNING, fade(sr - 50f, sr + 5f))
+                t < sr + 150f -> Triple(MORNING, MORNING, 0f)
+                t < sr + 210f -> Triple(MORNING, MIDDAY, fade(sr + 150f, sr + 210f))
+                t < ss - 120f -> Triple(MIDDAY, MIDDAY, 0f)
+                t < ss - 55f -> Triple(MIDDAY, SUNSET, fade(ss - 120f, ss - 55f))
+                t < ss + 15f -> Triple(SUNSET, SUNSET, 0f)
+                t < ss + 65f -> Triple(SUNSET, NIGHT, fade(ss + 15f, ss + 65f))
+                else -> Triple(NIGHT, NIGHT, 0f)
+            }
         }
 
         private fun ramp(v: Float, a: Float, b: Float) = ((v - a) / (b - a)).coerceIn(0f, 1f)
