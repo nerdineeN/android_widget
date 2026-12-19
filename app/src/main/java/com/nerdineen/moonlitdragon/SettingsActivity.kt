@@ -63,6 +63,7 @@ class SettingsActivity : Activity() {
         root.addView(status)
 
         root.addView(button("Set as my wallpaper") { setWallpaper() })
+        root.addView(button("Watch it here") { startActivity(Intent(this, PreviewActivity::class.java)) })
         locationButton = button("Use my location for weather") { askLocation() }
         root.addView(locationButton)
         root.addView(button("Refresh weather now") {
