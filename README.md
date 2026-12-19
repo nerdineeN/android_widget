@@ -22,3 +22,5 @@ High fantasy art for Melissa's Claude Home Screen widgets on Android.
 | `images/dragon-cliff-moon.png` | Art (dragon on a cliff) |
 | `images/spellbook-moon-phases.png` | Art (spellbook with moon phases), good for a moon widget |
 | `images/knight-castle-cliff.png` | Art (knight overlooking a castle) |
+| `images/dragon-sprite-right.png` | Dragon cut out of dragon-castle-wide (transparent), facing right, for the moving dragon widget |
+| `images/dragon-sprite-left.png` | Same dragon, facing left |
