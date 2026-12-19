@@ -18,6 +18,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.SystemClock
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -38,13 +39,6 @@ class Scene(private val ctx: Context) {
     private val clouds = List(4) { makeCloud(Random(it * 31 + 5)) }
     private val fog = makeFog()
 
-    /** Pictures for one painting, loaded only while it is on screen. */
-    private class Res(val bmp: Bitmap, val sky: Bitmap, val lights: Bitmap?, val moonMask: Bitmap?) {
-        var moonShade: Bitmap? = null
-        var shadePhase = -1.0
-        var shadeSouth = false
-    }
-    private val res = arrayOfNulls<Res>(Keyframes.all.size)
     private val toWorld = Array(Keyframes.all.size) { Matrix() }
     private val kfGlints = Keyframes.all.map { makeGlints(it) }
     private val kfLanterns = Keyframes.all.map { kf ->
@@ -272,16 +266,8 @@ class Scene(private val ctx: Context) {
     // --------------------------------------------------------------- painting
 
     private fun res(k: Int): Res {
-        res[k]?.let { return it }
-        val kf = Keyframes.all[k]
-        val r = Res(
-            bmp = loadAsset("kf_${kf.name}.jpg"),
-            sky = loadAsset("sky_${kf.name}.png"),
-            lights = if (kf.hasLights) loadAsset("lights_${kf.name}.png") else null,
-            moonMask = if (kf.moon != null) loadAsset("moon_${kf.name}.png") else null,
-        )
-        res[k] = r
-        if (k == Env.NIGHT && stars.isEmpty()) pickStars(kf, r.sky)
+        val r = Cache.get(ctx, k)
+        if (k == Env.NIGHT && stars.isEmpty()) pickStars(Keyframes.all[k], r)
         return r
     }
 
@@ -291,7 +277,8 @@ class Scene(private val ctx: Context) {
         val layer = if (alpha < 0.999f) c.saveLayerAlpha(vis, (alpha * 255).toInt()) else -1
         c.save()
         c.concat(toWorld[k])
-        c.drawBitmap(r.bmp, 0f, 0f, bgPaint)
+        rect.set(0f, 0f, kf.w, kf.h)
+        c.drawBitmap(r.bmp, null, rect, bgPaint)
 
         kf.moon?.let { m ->
             if (r.moonShade == null || abs(env.moon.phase - r.shadePhase) > 0.002 || env.southern != r.shadeSouth) rebuildMoonShade(r, m)
@@ -302,7 +289,8 @@ class Scene(private val ctx: Context) {
         val f = 0.5f + 0.5f * (sin(t * 1.7f) * 0.55f + sin(t * 4.3f + 1f) * 0.3f + sin(t * 9.1f) * 0.15f)
         r.lights?.let {
             addPaint.alpha = (255 * (0.14f + 0.22f * f) * kf.lit).toInt()
-            c.drawBitmap(it, kf.lightsX0, kf.lightsY0, addPaint)
+            rect.set(kf.lightsX0, kf.lightsY0, kf.lightsX0 + it.width * r.sample, kf.lightsY0 + it.height * r.sample)
+            c.drawBitmap(it, null, rect, addPaint)
         }
         if (kf.lit > 0.01f) {
             for ((i, l) in kf.lanterns.withIndex()) {
@@ -434,7 +422,9 @@ class Scene(private val ctx: Context) {
 
         c.save()
         c.concat(toWorld[dom])
-        c.drawBitmap(res(dom).sky, 0f, 0f, maskPaint)
+        val sr = res(dom)
+        rect.set(0f, 0f, sr.sky.width * sr.sample, sr.sky.height * sr.sample)
+        c.drawBitmap(sr.sky, null, rect, maskPaint)
         c.restore()
         c.restoreToCount(layer)
     }
@@ -528,7 +518,7 @@ class Scene(private val ctx: Context) {
         val tw = e.twilight
 
         // Drop paintings that are not showing, so only two are ever in memory.
-        for (k in res.indices) if (k != e.kfFrom && k != e.kfTo) res[k] = null
+        Cache.keep(e.kfFrom, e.kfTo)
 
         // The paintings carry the time of day; bad weather greys and darkens them.
         val desat = when (e.sky) {
@@ -668,7 +658,8 @@ class Scene(private val ctx: Context) {
         c.drawBitmap(mask, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
     }
 
-    private fun pickStars(kf: Keyframe, sky: Bitmap) {
+    private fun pickStars(kf: Keyframe, r0: Res) {
+        val sky = r0.sky
         val r = Random(11)
         val m = kf.moon!!
         var tries = 0
@@ -678,7 +669,7 @@ class Scene(private val ctx: Context) {
             val y = 15f + r.nextFloat() * (kf.skyRows - 60f)
             val dx = x - m.cx; val dy = y - m.cy
             if (dx * dx + dy * dy < (m.r * 1.3f) * (m.r * 1.3f)) continue
-            val a = Color.alpha(sky.getPixel(x.toInt().coerceIn(0, sky.width - 1), y.toInt().coerceIn(0, sky.height - 1)))
+            val a = Color.alpha(sky.getPixel((x / r0.sample).toInt().coerceIn(0, sky.width - 1), (y / r0.sample).toInt().coerceIn(0, sky.height - 1)))
             if (a < 220) continue
             stars.add(Star(x, y, 1.5f + r.nextFloat() * 3.5f, 0.6f + r.nextFloat() * 1.8f, r.nextFloat() * 6.28f))
         }
@@ -708,13 +699,7 @@ class Scene(private val ctx: Context) {
 
     // ---------------------------------------------------------------- helpers
 
-    private fun loadAsset(name: String): Bitmap =
-        ctx.assets.open(name).use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inScaled = false
-            })!!
-        }
+    private fun loadAsset(name: String): Bitmap = Cache.load(ctx, name, 1)
 
     private fun stroke(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
@@ -781,6 +766,68 @@ class Scene(private val ctx: Context) {
 
     fun release() {
         // Bitmaps are freed with the process; nothing else holds on to them.
+    }
+
+    /** Pictures for one painting. [sample] is 2 when memory was short and they were loaded at half size. */
+    class Res(val bmp: Bitmap, val sky: Bitmap, val lights: Bitmap?, val moonMask: Bitmap?, val sample: Float) {
+        var moonShade: Bitmap? = null
+        var shadePhase = -1.0
+        var shadeSouth = false
+    }
+
+    /**
+     * One shared copy of each painting for the whole app, so the home screen,
+     * lock screen and wallpaper preview do not each load their own.
+     */
+    object Cache {
+        private val res = arrayOfNulls<Res>(Keyframes.all.size)
+        private val wanted = HashMap<Int, Long>()
+        private var halfSize = false
+
+        fun get(ctx: Context, k: Int): Res {
+            wanted[k] = SystemClock.elapsedRealtime()
+            res[k]?.let { return it }
+            val kf = Keyframes.all[k]
+            val r = try {
+                build(ctx, kf, if (halfSize) 2 else 1)
+            } catch (e: OutOfMemoryError) {
+                // Free what we can and try again at half size.
+                trim(keep = setOf(k))
+                halfSize = true
+                System.gc()
+                build(ctx, kf, 2)
+            }
+            res[k] = r
+            return r
+        }
+
+        private fun build(ctx: Context, kf: Keyframe, sample: Int) = Res(
+            bmp = load(ctx, "kf_${kf.name}.jpg", sample),
+            sky = load(ctx, "sky_${kf.name}.png", sample),
+            lights = if (kf.hasLights) load(ctx, "lights_${kf.name}.png", sample) else null,
+            moonMask = if (kf.moon != null) load(ctx, "moon_${kf.name}.png", 1) else null,
+            sample = sample.toFloat(),
+        )
+
+        /** Forget paintings that no scene has asked for in the last few seconds. */
+        fun keep(a: Int, b: Int) {
+            val now = SystemClock.elapsedRealtime()
+            wanted[a] = now; wanted[b] = now
+            for (k in res.indices) if (now - (wanted[k] ?: 0L) > 5000L) res[k] = null
+        }
+
+        fun trim(keep: Set<Int> = emptySet()) {
+            for (k in res.indices) if (k !in keep) res[k] = null
+        }
+
+        fun load(ctx: Context, name: String, sample: Int): Bitmap =
+            ctx.assets.open(name).use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inScaled = false
+                    inSampleSize = sample
+                }) ?: throw IllegalStateException("Could not read $name")
+            }
     }
 
     companion object {

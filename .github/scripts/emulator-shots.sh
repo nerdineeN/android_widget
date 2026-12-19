@@ -18,6 +18,10 @@ shot() {
   sleep 7
   adb exec-out screencap -p > "shots/$name.png"
 }
+adb shell am start -W -n $APP/.SettingsActivity
+sleep 5
+adb exec-out screencap -p > shots/00-app-screen.png
+
 shot 01-night-clear      --ei time 4 --ei sky 0 --ei wind 1
 shot 02-morning-clear    --ei time 2 --ei sky 0 --ei wind 1
 shot 03-midday-clear     --ei time 1 --ei sky 0 --ei wind 1

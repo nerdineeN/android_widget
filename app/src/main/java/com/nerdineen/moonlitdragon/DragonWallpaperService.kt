@@ -20,6 +20,11 @@ class DragonWallpaperService : WallpaperService() {
 
     override fun onCreateEngine(): Engine = DragonEngine()
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) Scene.Cache.trim()
+    }
+
     inner class DragonEngine : Engine(), SharedPreferences.OnSharedPreferenceChangeListener {
         private val handler = Handler(Looper.getMainLooper())
         private var scene: Scene? = null
@@ -32,9 +37,7 @@ class DragonWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(false)
-            val s = Scene(applicationContext)
-            s.onMinute = { maybeRefreshWeather() }
-            scene = s
+            makeScene()
             WeatherRepo.prefs(applicationContext).registerOnSharedPreferenceChangeListener(this)
         }
 
@@ -45,14 +48,42 @@ class DragonWallpaperService : WallpaperService() {
             super.onDestroy()
         }
 
+        private fun makeScene() {
+            if (scene != null) return
+            try {
+                val s = Scene(applicationContext)
+                s.onMinute = { maybeRefreshWeather() }
+                if (width > 0) s.setSize(width, height)
+                scene = s
+            } catch (e: Throwable) {
+                // Leave scene empty: a plain night sky is drawn instead, and we try again later.
+                Scene.Cache.trim()
+                scene = null
+            }
+        }
+
+        private var width = 0
+        private var height = 0
+
         override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
-            scene?.updateEnvironment()
+            safely { scene?.updateEnvironment() }
+        }
+
+        /** Runs [block], and if anything goes wrong drops the scene instead of crashing the wallpaper. */
+        private inline fun safely(block: () -> Unit) {
+            try {
+                block()
+            } catch (e: Throwable) {
+                scene = null
+                Scene.Cache.trim()
+            }
         }
 
         override fun onVisibilityChanged(isVisible: Boolean) {
             visible = isVisible
             if (isVisible) {
-                scene?.updateEnvironment()
+                makeScene()
+                safely { scene?.updateEnvironment() }
                 maybeRefreshWeather()
                 schedule(0)
             } else {
@@ -63,7 +94,9 @@ class DragonWallpaperService : WallpaperService() {
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
             hasSurface = true
-            scene?.setSize(width, height)
+            this.width = width
+            this.height = height
+            safely { scene?.setSize(width, height) }
             schedule(0)
         }
 
@@ -77,14 +110,25 @@ class DragonWallpaperService : WallpaperService() {
             action: String?, x: Int, y: Int, z: Int, extras: Bundle?, resultRequested: Boolean,
         ): Bundle? {
             // Tapping an empty spot on the home screen calls the dragon over.
-            if (action == WallpaperManager.COMMAND_TAP) scene?.onTap(x.toFloat(), y.toFloat())
+            if (action == WallpaperManager.COMMAND_TAP) safely { scene?.onTap(x.toFloat(), y.toFloat()) }
             return null
         }
 
         private fun maybeRefreshWeather() {
             if (WeatherRepo.isStale(applicationContext)) {
-                WeatherRepo.refreshAsync(applicationContext, force = false) { scene?.updateEnvironment() }
+                WeatherRepo.refreshAsync(applicationContext, force = false) { safely { scene?.updateEnvironment() } }
             }
+        }
+
+        private var retryAt = 0L
+        private val fallbackPaint = android.graphics.Paint()
+
+        private fun fallback(c: Canvas) {
+            val h = c.height.toFloat().coerceAtLeast(1f)
+            fallbackPaint.shader = android.graphics.LinearGradient(
+                0f, 0f, 0f, h, 0xFF0B0A24.toInt(), 0xFF3A2A6B.toInt(), android.graphics.Shader.TileMode.CLAMP,
+            )
+            c.drawRect(0f, 0f, c.width.toFloat(), h, fallbackPaint)
         }
 
         private fun schedule(delayMs: Long) {
@@ -93,7 +137,6 @@ class DragonWallpaperService : WallpaperService() {
         }
 
         private fun drawFrame() {
-            val s = scene ?: return
             val start = SystemClock.elapsedRealtime()
             val dt = if (lastFrame == 0L || start - lastFrame > 500) 0.033f else (start - lastFrame) / 1000f
             lastFrame = start
@@ -106,8 +149,24 @@ class DragonWallpaperService : WallpaperService() {
                 } catch (e: Exception) {
                     holder.lockCanvas()
                 }
-                if (c != null) s.draw(c, dt)
-            } catch (e: Exception) {
+                if (c != null) {
+                    val s = scene
+                    if (s != null) {
+                        try {
+                            s.draw(c, dt)
+                        } catch (e: Throwable) {
+                            // Something went wrong: show a calm night sky now and rebuild soon.
+                            scene = null
+                            Scene.Cache.trim()
+                            fallback(c)
+                            retryAt = start + 3000L
+                        }
+                    } else {
+                        fallback(c)
+                        if (start > retryAt) { retryAt = start + 10_000L; makeScene() }
+                    }
+                }
+            } catch (e: Throwable) {
                 // Skip this frame; the next one will try again.
             } finally {
                 if (c != null) {

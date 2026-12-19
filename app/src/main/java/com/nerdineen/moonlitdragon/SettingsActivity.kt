@@ -205,9 +205,14 @@ class SettingsActivity : Activity() {
     }
 
     private fun backgroundArt(): android.graphics.drawable.Drawable {
-        val bmp = assets.open("castle.png").use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
+        val bmp = try {
+            assets.open("kf_night.jpg").use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 3 })
+            }
+        } catch (e: Throwable) {
+            null
         }
+        if (bmp == null) return ColorDrawable(violet)
         val art = BitmapDrawable(resources, bmp).apply { gravity = Gravity.FILL }
         return LayerDrawable(arrayOf(ColorDrawable(violet), art, ColorDrawable(0xB30B0920.toInt())))
     }
