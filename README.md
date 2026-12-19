@@ -8,7 +8,8 @@ A little dragon flies around a moonlit castle (`images/moonlit-castle-wisteria.p
 
 - **The dragon** beats its wings, ripples its tail, banks into turns and trails gold sparkles. Tap an empty spot on your home screen and it flies there.
 - **The moon** shows tonight's real phase, worked out on the phone (no internet needed). The castle spires stay in front of it.
-- **The sky follows your weather**: clouds drift past behind the castle, and there is rain with ripples on the river, snow, fog, or lightning in a storm. By day the sky turns soft lavender, and sunrise and sunset glow warm.
+- **The sky follows your weather**: clouds drift past behind the castle, and there is rain with ripples on the river, snow, fog, or lightning in a storm. Wind speeds up the clouds, slants the rain, and blows wisteria petals and leaves across the screen.
+- **Day turns into night**: the light follows your real sunrise and sunset. It builds slowly in the morning to a soft lavender day, glows gold at sunset, then fades into the moonlit night.
 - **Little touches**: castle windows and lanterns flicker, the waterfalls run, the river glints in the moonlight, and fireflies come out on clear nights.
 - **Location**: weather is for your phone's location if you allow it, otherwise Las Vegas. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no account).
 - **Battery**: it only draws while you can see it (30 frames a second, 15 in battery saver) and checks the weather at most every 30 minutes.
@@ -21,7 +22,15 @@ A little dragon flies around a moonlit castle (`images/moonlit-castle-wisteria.p
 
 To update later, do the same steps again. The new version installs over the old one.
 
-The app screen also has **Preview the looks** buttons, so you can see rain, snow, a storm, daytime and sunset without waiting for the weather. Set both back to **Live** afterwards.
+### Test the weather and time of day
+
+Open the Moonlit Dragon app and use the **Preview the looks** buttons. Each tap moves to the next choice, then go to your home screen to see it.
+
+- **Weather**: Live, Clear, Partly cloudy, Cloudy, Foggy, Drizzle, Rain, Snow, Thunderstorm
+- **Wind**: Live, Calm, Breezy, Very windy
+- **Time of day**: Live, Day, Sunrise, Sunset, Night, Fast day (a whole day in 2 minutes)
+
+You can mix them, for example Snow with Very windy at Sunset. Set all three back to **Live** afterwards so the wallpaper follows the real sky.
 
 ### How it is built
 

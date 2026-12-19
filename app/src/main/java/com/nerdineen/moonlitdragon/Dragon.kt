@@ -31,6 +31,8 @@ class Dragon(private val bmp: Bitmap) {
     private val rnd = Random(42)
 
     var size = 0.38f
+    /** Wind speed in km/h; strong wind nudges the dragon along. */
+    var wind = 0f
     var x = 300f
     var y = 380f
     private var vx = 90f
@@ -93,7 +95,7 @@ class Dragon(private val bmp: Bitmap) {
         val k = min(1f, dt * (if (boost > 0f) 2.2f else 1.1f))
         vx += (dvx - vx) * k
         vy += (dvy - vy) * k
-        x += vx * dt
+        x += (vx + wind * 0.5f) * dt
         y += vy * dt
         // Keep it on screen even if the screen size changes.
         x = x.coerceIn(b.left - 60f, b.right + 60f)

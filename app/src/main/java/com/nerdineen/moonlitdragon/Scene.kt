@@ -53,6 +53,7 @@ class Scene(private val ctx: Context) {
 
     private var t = 0f
     private var envTimer = 0f
+    private var minuteTimer = 60f
     var env: Env = Env.compute(ctx)
         private set
 
@@ -110,6 +111,14 @@ class Scene(private val ctx: Context) {
 
     private class Ripple(var x: Float, var y: Float, var age: Float, val max: Float)
     private val ripples = ArrayList<Ripple>()
+
+    private class Petal(
+        var x: Float, var y: Float, var vy: Float, var rot: Float, val spin: Float,
+        val size: Float, val color: Int, val phase: Float,
+    )
+    private val petals = ArrayList<Petal>()
+    private val petalPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val petalColors = intArrayOf(0xFFC9B3F0.toInt(), 0xFF9F7FD6.toInt(), 0xFFE3D2FF.toInt(), 0xFFD9A84A.toInt())
 
     private var flash = 0f
     private var flashAge = 99f
@@ -170,8 +179,13 @@ class Scene(private val ctx: Context) {
         t += dt
         envTimer -= dt
         if (envTimer <= 0f) {
-            envTimer = 60f
+            // Re-check the light often so the day changes smoothly.
+            envTimer = if (env.fastDay) 0.2f else 15f
             updateEnvironment()
+        }
+        minuteTimer -= dt
+        if (minuteTimer <= 0f) {
+            minuteTimer = 60f
             onMinute?.invoke()
         }
         step(dt)
@@ -189,6 +203,7 @@ class Scene(private val ctx: Context) {
         drawWater(c)
         drawFog(c)
         drawFireflies(c)
+        drawPetals(c)
         dragon.drawSparks(c, sparkPaint, 0.55f + 0.45f * (1f - env.dayness))
         dragon.draw(c)
         drawPrecipitation(c)
@@ -200,7 +215,22 @@ class Scene(private val ctx: Context) {
     }
 
     private fun step(dt: Float) {
+        dragon.wind = env.windKmh
         dragon.update(dt, t, vis)
+
+        // Wisteria petals and leaves blow across when it is windy.
+        val wantPetals = if (env.sky == Sky.SNOW) 0 else ((env.windKmh - 14f) / 45f * 45f).toInt().coerceIn(0, 45)
+        while (petals.size < wantPetals) petals.add(newPetal(fromEdge = petals.isNotEmpty()))
+        while (petals.size > wantPetals) petals.removeAt(petals.size - 1)
+        for (p in petals) {
+            p.x += (env.windKmh * 2.4f + p.size * 6f) * dt
+            p.y += (p.vy + sin(t * 3f + p.phase) * 30f) * dt
+            p.rot += p.spin * dt
+            if (p.x > vis.right + 20f || p.y > vis.bottom + 20f) {
+                val n = newPetal(fromEdge = true)
+                p.x = n.x; p.y = n.y; p.vy = n.vy
+            }
+        }
 
         val wind = 6f + env.windKmh * 0.8f
         for (cl in activeClouds) {
@@ -362,7 +392,7 @@ class Scene(private val ctx: Context) {
         val bands = floatArrayOf(640f, 900f, 1180f, 1420f)
         for ((i, y) in bands.withIndex()) {
             val w = 1100f
-            val speed = 8f + i * 4f
+            val speed = 8f + i * 4f + env.windKmh * 0.9f
             val x = vis.left - w + ((t * speed + i * 333f) % (vis.width() + w))
             fogPaint.alpha = (255 * 0.32f * amount).toInt()
             rect.set(x, y - 120f, x + w, y + 120f)
@@ -383,6 +413,28 @@ class Scene(private val ctx: Context) {
             c.drawCircle(x, y, 6f, fireflyPaint)
             fireflyPaint.alpha = (230 * pulse * show).toInt()
             c.drawCircle(x, y, 1.8f, fireflyPaint)
+        }
+    }
+
+    private fun newPetal(fromEdge: Boolean): Petal {
+        // Most petals start near the wisteria on the left side of the painting.
+        val y = if (rnd.nextFloat() < 0.6f) rnd.nextFloat() * 1100f else rnd.nextFloat() * 1600f
+        val x = if (fromEdge) vis.left - 10f - rnd.nextFloat() * 80f else vis.left + rnd.nextFloat() * vis.width()
+        return Petal(
+            x, y, 10f + rnd.nextFloat() * 40f, rnd.nextFloat() * 360f, (rnd.nextFloat() - 0.5f) * 400f,
+            2.5f + rnd.nextFloat() * 3f, petalColors[rnd.nextInt(petalColors.size)], rnd.nextFloat() * 6.28f,
+        )
+    }
+
+    private fun drawPetals(c: Canvas) {
+        for (p in petals) {
+            petalPaint.color = p.color
+            petalPaint.alpha = 220
+            c.save()
+            c.rotate(p.rot, p.x, p.y)
+            rect.set(p.x - p.size, p.y - p.size * 0.5f, p.x + p.size, p.y + p.size * 0.5f)
+            c.drawOval(rect, petalPaint)
+            c.restore()
         }
     }
 
