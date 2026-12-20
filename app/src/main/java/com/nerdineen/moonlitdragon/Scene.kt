@@ -769,7 +769,7 @@ class Scene(private val ctx: Context) {
         val half = r * moonSprite.width / (2f * MOON_SPRITE_R)
         rect.set(x - half, y - half, x + half, y + half)
         moonPaint.alpha = (255 * strength).toInt()
-        c.drawBitmap(moonSprite, null, rect, moonPaint)
+        // The shaded moon: the dark side is mostly see-through, so it melts into the sky.
         c.drawBitmap(moonShade, null, rect, moonPaint)
     }
 
@@ -798,12 +798,21 @@ class Scene(private val ctx: Context) {
         path.arcTo(RectF(cx - ae, cy - rad, cx + ae, cy + rad), 90f, if (e >= 0f) -180f else 180f)
         path.close()
         if (mirror) path.transform(Matrix().apply { setScale(-1f, 1f, cx, cy) })
+        c.drawBitmap(mask, 0f, 0f, null)
+        // Fade out the unlit part (a soft terminator), leaving a faint earthshine.
         val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xF0100C2A.toInt()
-            maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL)
+            color = Color.argb(222, 0, 0, 0)
+            maskFilter = BlurMaskFilter(4f, BlurMaskFilter.Blur.NORMAL)
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
         }
         c.drawPath(path, shadow)
-        c.drawBitmap(mask, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+        // A whisper of cool colour on the dark side, like moonlit earthshine.
+        val tintP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(40, 40, 36, 90)
+            maskFilter = BlurMaskFilter(4f, BlurMaskFilter.Blur.NORMAL)
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+        c.drawPath(path, tintP)
     }
 
 
@@ -990,7 +999,7 @@ class Scene(private val ctx: Context) {
         const val ARC_W = 330f
         const val ARC_HORIZON = 660f
         const val ARC_H = 500f
-        const val MOON_SPRITE_R = 149f
+        const val MOON_SPRITE_R = 138.5f
         const val MOON_DRAW_R = 118f
         const val CLOUD_W = 360f
     }
