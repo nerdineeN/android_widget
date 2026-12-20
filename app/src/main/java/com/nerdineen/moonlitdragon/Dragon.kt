@@ -20,11 +20,13 @@ import kotlin.random.Random
  * beat, the tail ripples and the head bobs, while it steers smoothly around.
  * All positions are in the castle picture's own pixels.
  */
-class Dragon(private val bmp: Bitmap) {
+class Dragon(private val wingBmp: Bitmap, private val bodyBmp: Bitmap) {
+    private val bmp = bodyBmp
     private val sw = bmp.width.toFloat()
     private val sh = bmp.height.toFloat()
     private val base = FloatArray((MW + 1) * (MH + 1) * 2)
     private val verts = FloatArray(base.size)
+    private val wingVerts = FloatArray(base.size)
     private val matrix = Matrix()
     private val tmp = FloatArray(2)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -143,35 +145,47 @@ class Dragon(private val bmp: Bitmap) {
         retarget = 6f + rnd.nextFloat() * 5f
     }
 
+    /**
+     * The wing and the body are separate pictures, each bent with its own mesh, so a wing
+     * beat never pulls on the tail, and the tail's ripple never wobbles the wing.
+     */
     private fun bend(t: Float) {
         val s = 1f - flapAmp * (0.5f - 0.5f * cos(flapPhase)) * 0.85f
+        val rise = (1f - s) * 6f
+        val nod = sin(t * 2.1f) * 3f
         var i = 0
         while (i < base.size) {
             val bx = base[i]
             val by = base[i + 1]
-            var nx = bx
-            var ny = by
-            // Wings fold down towards the shoulder line and lift back up.
+
+            // Wing: folds down towards the shoulder line and lifts back up; the far tip
+            // lags a little behind the rest, which reads as a softer, curving stroke.
+            var wy = by
+            var wxp = bx
             val wx = smooth(470f, 405f, bx)
             if (by < SHOULDER_Y && wx > 0f) {
                 val up = SHOULDER_Y - by
-                val targetY = SHOULDER_Y - up * s
-                ny = by + (targetY - by) * wx
-                nx = bx + (1f - s) * (up / SHOULDER_Y) * 22f * wx
+                val tip = ((405f - bx) / 360f).coerceIn(0f, 1f)
+                val lag = 1f - flapAmp * (0.5f - 0.5f * cos(flapPhase - tip * 0.6f)) * 0.85f
+                val sl = s + (lag - s) * tip
+                wy = SHOULDER_Y - up * sl
+                wy = by + (wy - by) * wx
+                wxp = bx + (1f - sl) * (up / SHOULDER_Y) * 22f * wx
             }
-            // The tail ripples like a ribbon.
+            wingVerts[i] = wxp
+            wingVerts[i + 1] = wy - rise
+
+            // Body: the tail ripples like a ribbon, the head nods.
+            var nx = bx
+            var ny = by
             val tw = ((300f - bx) / 300f).coerceIn(0f, 1f)
             if (tw > 0f) {
-                val yw = smooth(165f, 240f, by)
-                ny += sin(t * 3.2f - bx * 0.025f) * 10f * tw * tw * yw
-                nx += cos(t * 3.2f - by * 0.03f) * 3f * tw * yw
+                ny += sin(t * 3.2f - bx * 0.025f) * 10f * tw * tw
+                nx += cos(t * 3.2f - by * 0.03f) * 3f * tw
             }
-            // A gentle nod of the head.
-            if (bx > 470f) ny += sin(t * 2.1f) * 3f * ((bx - 470f) / 130f)
-            // The body rises a touch on each down-beat.
-            ny -= (1f - s) * 6f
+            if (bx > 470f) ny += nod * ((bx - 470f) / 130f)
             verts[i] = nx
-            verts[i + 1] = ny
+            verts[i + 1] = ny - rise
             i += 2
         }
     }
@@ -212,7 +226,8 @@ class Dragon(private val bmp: Bitmap) {
     fun draw(c: Canvas) {
         c.save()
         c.concat(matrix)
-        c.drawBitmapMesh(bmp, MW, MH, verts, 0, null, 0, paint)
+        c.drawBitmapMesh(wingBmp, MW, MH, wingVerts, 0, null, 0, paint)
+        c.drawBitmapMesh(bodyBmp, MW, MH, verts, 0, null, 0, paint)
         c.restore()
     }
 

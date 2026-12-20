@@ -35,7 +35,7 @@ import kotlin.random.Random
 class Scene(private val ctx: Context) {
     private val rnd = Random(7)
 
-    private val dragon = Dragon(loadAsset("dragon.png"))
+    private val dragon = Dragon(loadAsset("dragon_wing.png"), loadAsset("dragon_body.png"))
     private val clouds = List(4) { makeCloud(Random(it * 31 + 5)) }
     private val fog = makeFog()
 
