@@ -249,6 +249,7 @@ class Scene(private val ctx: Context) {
         drawPaintingOverlays(c, env.kfFrom, wFrom)
         if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPaintingOverlays(c, env.kfTo, env.kfMix)
 
+        def.fixedMoon?.let { drawFixedMoon(c, it) }
         drawSky(c)
         seasonFx.drawHaze(c, env, vis)
         drawFrontClouds(c)
@@ -933,7 +934,42 @@ class Scene(private val ctx: Context) {
         c.drawCircle(x, y, 34f, sunPaint)
     }
 
+    private val fixedShade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(225, 6, 8, 26)
+        maskFilter = BlurMaskFilter(4f, BlurMaskFilter.Blur.NORMAL)
+    }
+
+    /** A moon painted into the picture: it stays put and its dark side follows the real phase. */
+    private fun drawFixedMoon(c: Canvas, m: FloatArray) {
+        c.save()
+        c.concat(toWorld[env.dominant])
+        val path = phasePath(m[0], m[1], m[2] + 1.5f)
+        // Towers stand in front of the right edge of the neon moon; keep the shadow off them.
+        c.clipRect(0f, 0f, 775f, 322f)
+        fixedShade.alpha = (225 * (0.55f + 0.45f * (1f - env.dayness))).toInt()
+        c.drawPath(path, fixedShade)
+        c.restore()
+    }
+
+    /** The unlit part of a moon disc at ([cx], [cy]) for tonight's phase. */
+    private fun phasePath(cx: Float, cy: Float, rad: Float): Path {
+        var p = env.moon.phase
+        var mirror = false
+        if (p > 0.5) { p = 1.0 - p; mirror = true }
+        if (env.southern) mirror = !mirror
+        val e = (rad * cos(2 * PI * p)).toFloat()
+        val path = Path()
+        path.moveTo(cx, cy - rad)
+        path.arcTo(RectF(cx - rad, cy - rad, cx + rad, cy + rad), 270f, -180f)
+        val ae = abs(e).coerceAtLeast(0.5f)
+        path.arcTo(RectF(cx - ae, cy - rad, cx + ae, cy + rad), 90f, if (e >= 0f) -180f else 180f)
+        path.close()
+        if (mirror) path.transform(Matrix().apply { setScale(-1f, 1f, cx, cy) })
+        return path
+    }
+
     private fun drawMoon(c: Canvas) {
+        if (def.fixedMoon != null) return
         val u = env.moonU
         if (u < -0.06f || u > 1.06f) return
         if (abs(env.moon.phase - shadePhase) > 0.002 || env.southern != shadeSouth) rebuildMoonShade()
@@ -1158,7 +1194,8 @@ class Scene(private val ctx: Context) {
             // Drop the other painting's masks once none of its pictures are kept.
             val ids = res.keys.map { it / 10 }.toSet() + d.id
             val prefixes = ids.map { Keyframes.byId(it).prefix }
-            shared.keys.filter { k -> prefixes.none { p -> if (p.isEmpty()) !k.startsWith("porch_") else k.startsWith(p) } }.forEach { shared.remove(it) }
+            val masks = listOf("sky.png@", "lights.png@", "far.png@")
+            shared.keys.filter { k -> prefixes.none { p -> k.startsWith(p) && masks.any { m -> k.substring(p.length).startsWith(m) } } }.forEach { shared.remove(it) }
         }
 
         @Synchronized

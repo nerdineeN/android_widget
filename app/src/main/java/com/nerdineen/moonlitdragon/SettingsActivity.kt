@@ -44,7 +44,12 @@ class SettingsActivity : Activity() {
     private lateinit var lockSceneButton: Button
 
     private val gold = 0xFFE9C46A.toInt()
-    private val SCENE_CHOICES = listOf("Castle with dragon", "Western porch", "Take turns (every 3 hours)")
+    /** Scene ids in the order the button steps through them, with their names. */
+    private val SCENE_ORDER = listOf(0, 1, 3, 4, 5, 6, 7, 2)
+    private val SCENE_NAMES = mapOf(
+        0 to "Castle with dragon", 1 to "Western porch", 3 to "Temple on the Nile", 4 to "Greek temple",
+        5 to "Neon city", 6 to "Pirate dock", 7 to "Red ruined city", 2 to "Take turns (every 3 hours)",
+    )
     private val BATTERY_CHOICES = listOf("Balanced (20 fps)", "Smooth (30 fps)", "Battery saver (10 fps)")
     private val violet = 0xFF1B1638.toInt()
 
@@ -153,8 +158,8 @@ class SettingsActivity : Activity() {
         timeButton.text = "Time of day: " + Env.TIME_CHOICES[ot.coerceIn(0, Env.TIME_CHOICES.lastIndex)]
         tempButton.text = "Temperature: " + Env.TEMP_CHOICES[oT.coerceIn(0, Env.TEMP_CHOICES.lastIndex)]
         val old = prefs.getInt("scene", 0)
-        homeSceneButton.text = "Home screen: " + SCENE_CHOICES[prefs.getInt("scene_home", old).coerceIn(0, SCENE_CHOICES.lastIndex)]
-        lockSceneButton.text = "Lock screen: " + SCENE_CHOICES[prefs.getInt("scene_lock", old).coerceIn(0, SCENE_CHOICES.lastIndex)]
+        homeSceneButton.text = "Home screen: " + (SCENE_NAMES[prefs.getInt("scene_home", old)] ?: SCENE_NAMES[0])
+        lockSceneButton.text = "Lock screen: " + (SCENE_NAMES[prefs.getInt("scene_lock", old)] ?: SCENE_NAMES[0])
         batteryButton.text = "Motion: " + BATTERY_CHOICES[prefs.getInt("battery_mode", 0).coerceIn(0, BATTERY_CHOICES.lastIndex)]
         seasonButton.text = "Season: " + Env.SEASON_CHOICES[oS.coerceIn(0, Env.SEASON_CHOICES.lastIndex)]
     }
@@ -182,7 +187,8 @@ class SettingsActivity : Activity() {
     private fun cycleScene(key: String) {
         val p = WeatherRepo.prefs(this)
         val cur = p.getInt(key, p.getInt("scene", 0))
-        p.edit().putInt(key, (cur + 1) % SCENE_CHOICES.size).apply()
+        val i = SCENE_ORDER.indexOf(cur)
+        p.edit().putInt(key, SCENE_ORDER[(i + 1) % SCENE_ORDER.size]).apply()
         refreshStatus()
     }
 

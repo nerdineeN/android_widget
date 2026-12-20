@@ -26,15 +26,27 @@ shot 01-castle-night      --ei scene 0 --ei time 4 --ei sky 0 --ei wind 1
 shot 02-castle-sunset     --ei scene 0 --ei time 3 --ei sky 0 --ei wind 1
 # temp: 1 freezing, 2 chilly, 3 mild, 4 hot, 5 scorching.  season: 1 spring, 2 summer, 3 autumn, 4 winter
 shot 20-porch-night       --ei scene 1 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
-shot 21-porch-morning     --ei scene 1 --ei time 2 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
-shot 22-porch-midday      --ei scene 1 --ei time 1 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
-shot 23-porch-sunset      --ei scene 1 --ei time 3 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
-shot 24-porch-night-rain  --ei scene 1 --ei time 4 --ei sky 5 --ei wind 2
-shot 25-porch-day-snow    --ei scene 1 --ei time 1 --ei sky 6 --ei wind 3
-shot 26-porch-storm       --ei scene 1 --ei time 4 --ei sky 7 --ei wind 2
-shot 27-porch-sunset-cloudy --ei scene 1 --ei time 3 --ei sky 2 --ei wind 1
-shot 28-porch-spring-windy  --ei scene 1 --ei time 1 --ei sky 1 --ei wind 3 --ei season 1
-shot 29-porch-winter-night  --ei scene 1 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 1 --ei season 4
+shot 21-porch-cloudy      --ei scene 1 --ei time 3 --ei sky 2 --ei wind 1
+shot 30-nile-night   --ei scene 3 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
+shot 31-nile-midday  --ei scene 3 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
+shot 32-nile-sunset  --ei scene 3 --ei time 3 --ei sky 0 --ei wind 1
+shot 33-nile-rain    --ei scene 3 --ei time 2 --ei sky 5 --ei wind 2
+shot 40-greek-night   --ei scene 4 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
+shot 41-greek-midday  --ei scene 4 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
+shot 42-greek-sunset  --ei scene 4 --ei time 3 --ei sky 0 --ei wind 1
+shot 43-greek-rain    --ei scene 4 --ei time 2 --ei sky 5 --ei wind 2
+shot 50-neon-night   --ei scene 5 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
+shot 51-neon-midday  --ei scene 5 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
+shot 52-neon-sunset  --ei scene 5 --ei time 3 --ei sky 0 --ei wind 1
+shot 53-neon-rain    --ei scene 5 --ei time 2 --ei sky 5 --ei wind 2
+shot 60-pirate-night   --ei scene 6 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
+shot 61-pirate-midday  --ei scene 6 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
+shot 62-pirate-sunset  --ei scene 6 --ei time 3 --ei sky 0 --ei wind 1
+shot 63-pirate-rain    --ei scene 6 --ei time 2 --ei sky 5 --ei wind 2
+shot 70-wasteland-night   --ei scene 7 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
+shot 71-wasteland-midday  --ei scene 7 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
+shot 72-wasteland-sunset  --ei scene 7 --ei time 3 --ei sky 0 --ei wind 1
+shot 73-wasteland-rain    --ei scene 7 --ei time 2 --ei sky 5 --ei wind 2
 
 # A whole fast day (2 minutes), one picture every 10 seconds.
 adb shell am start -S -W -n $APP/.PreviewActivity --ei scene 1 --ei time 5 --ei sky 0 --ei wind 1 --ei temp 0 --ei season 0

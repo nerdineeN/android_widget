@@ -49,6 +49,8 @@ class SceneDef(
     val flowers: FloatArray,
     /** Where steam rises from a hot drink, or null. */
     val steam: FloatArray?,
+    /** A moon painted into the picture (x, y, radius) that stays put and gets the real phase, or null for a moving moon. */
+    val fixedMoon: FloatArray? = null,
 )
 
 /**
@@ -90,6 +92,88 @@ object Keyframes {
     )
 
     const val TAKE_TURNS = 2
+    const val NILE_ID = 3
+    const val GREEK_ID = 4
+    const val NEON_ID = 5
+    const val PIRATE_ID = 6
+    const val WASTELAND_ID = 7
+
+    private fun r(a: Float, b: Float, c: Float, d: Float) = RectF(a, b, c, d)
+    private fun f(vararg v: Float) = v
+
+    /** Temple on the Nile with the black cat, pyramids at dusk. */
+    val NILE = SceneDef(
+        id = NILE_ID, prefix = "nile_", skyRows = 650f, lightsX0 = 0f, lightsY0 = 8f,
+        falls = emptyList(),
+        lanterns = listOf(f(25f, 800f, 60f), f(425f, 825f, 75f), f(719f, 988f, 50f)),
+        water = listOf(r(650f, 785f, 941f, 1060f)), reflect = r(660f, 800f, 941f, 1050f),
+        fireflies = r(380f, 880f, 941f, 1150f),
+        arcCx = 700f, arcW = 230f, arcHorizon = 610f, arcH = 500f, moonR = 62f,
+        hasDragon = false, frontClouds = false, farMask = false, frontY0 = 0f, frontSpan = 0f,
+        fogBands = f(720f, 900f),
+        flowers = f(430f, 1050f, 600f, 1150f, 300f, 900f, 150f, 1250f, 560f, 950f, 800f, 1150f),
+        steam = null,
+    )
+
+    /** Greek hillside temple, waterfalls into the sea. */
+    val GREEK = SceneDef(
+        id = GREEK_ID, prefix = "greek_", skyRows = 690f, lightsX0 = 0f, lightsY0 = 19f,
+        falls = listOf(r(640f, 565f, 675f, 700f), r(590f, 750f, 640f, 925f), r(725f, 740f, 750f, 812f)),
+        lanterns = listOf(f(162f, 625f, 75f), f(481f, 862f, 75f)),
+        water = listOf(r(700f, 800f, 941f, 975f)), reflect = r(840f, 800f, 941f, 975f),
+        fireflies = r(300f, 700f, 700f, 950f),
+        arcCx = 680f, arcW = 260f, arcHorizon = 630f, arcH = 520f, moonR = 80f,
+        hasDragon = false, frontClouds = false, farMask = false, frontY0 = 0f, frontSpan = 0f,
+        fogBands = f(700f, 880f),
+        flowers = f(900f, 1000f, 850f, 1050f, 560f, 850f, 600f, 900f, 180f, 300f, 300f, 200f),
+        steam = null,
+    )
+
+    /** Neon city balcony with its big painted moon. */
+    val NEON = SceneDef(
+        id = NEON_ID, prefix = "neon_", skyRows = 560f, lightsX0 = 0f, lightsY0 = 3f,
+        falls = listOf(r(700f, 725f, 800f, 925f)),
+        lanterns = listOf(f(237f, 375f, 95f), f(81f, 925f, 60f)),
+        water = emptyList(), reflect = null,
+        fireflies = r(250f, 950f, 700f, 1150f),
+        arcCx = 620f, arcW = 280f, arcHorizon = 400f, arcH = 340f, moonR = 92f,
+        hasDragon = false, frontClouds = false, farMask = false, frontY0 = 0f, frontSpan = 0f,
+        fogBands = f(700f, 880f),
+        flowers = f(150f, 1000f, 300f, 1100f, 100f, 200f, 300f, 250f),
+        steam = null,
+        fixedMoon = f(738f, 238f, 92f),
+    )
+
+    /** Pirate dock at sunset: the ship, the island fort, the parrot. */
+    val PIRATE = SceneDef(
+        id = PIRATE_ID, prefix = "pirate_", skyRows = 870f, lightsX0 = 10f, lightsY0 = 46f,
+        falls = listOf(r(770f, 540f, 795f, 600f), r(475f, 705f, 505f, 810f)),
+        lanterns = listOf(f(331f, 400f, 95f), f(75f, 700f, 120f)),
+        water = listOf(r(230f, 870f, 941f, 1075f)), reflect = r(300f, 870f, 560f, 1075f),
+        fireflies = r(420f, 640f, 760f, 860f),
+        arcCx = 620f, arcW = 300f, arcHorizon = 880f, arcH = 640f, moonR = 60f,
+        hasDragon = false, frontClouds = false, farMask = false, frontY0 = 0f, frontSpan = 0f,
+        fogBands = f(830f, 960f),
+        flowers = f(60f, 1000f, 100f, 1100f, 40f, 300f, 130f, 80f, 200f, 1200f),
+        steam = null,
+    )
+
+    /** The red ruined city: spires, bridges, waterfalls, the cat. */
+    val WASTELAND = SceneDef(
+        id = WASTELAND_ID, prefix = "wasteland_", skyRows = 720f, lightsX0 = 15f, lightsY0 = 74f,
+        falls = listOf(r(640f, 730f, 735f, 950f), r(600f, 950f, 700f, 1075f)),
+        lanterns = listOf(f(56f, 1000f, 70f)),
+        water = emptyList(), reflect = null,
+        fireflies = r(250f, 850f, 700f, 1050f),
+        arcCx = 600f, arcW = 320f, arcHorizon = 640f, arcH = 540f, moonR = 90f,
+        hasDragon = false, frontClouds = false, farMask = false, frontY0 = 0f, frontSpan = 0f,
+        fogBands = f(800f, 950f, 1100f),
+        flowers = f(100f, 200f, 200f, 500f, 300f, 900f, 150f, 700f),
+        steam = null,
+    )
+
+    /** Every painting, in the order the app lists them. */
+    val SCENES = listOf(CASTLE, PORCH, NILE, GREEK, NEON, PIRATE, WASTELAND)
 
     /** Which screen a wallpaper is showing on. */
     const val SCREEN_BOTH = 0
@@ -98,10 +182,10 @@ object Keyframes {
     /** How long each painting shows when they take turns. */
     const val TURN_MS = 3 * 3600_000L
 
-    fun byId(id: Int) = if (id == PORCH_ID) PORCH else CASTLE
+    fun byId(id: Int) = SCENES.firstOrNull { it.id == id } ?: CASTLE
 
     /** Which painting's turn it is right now when they take turns. */
-    fun turnNow(nowMs: Long = System.currentTimeMillis()) = ((nowMs / TURN_MS) % 2).toInt()
+    fun turnNow(nowMs: Long = System.currentTimeMillis()) = SCENES[((nowMs / TURN_MS) % SCENES.size).toInt()].id
 
     val all = listOf(
         Keyframe("night", lit = 1f, glintColor = 0xFFFFE2A6.toInt()),
