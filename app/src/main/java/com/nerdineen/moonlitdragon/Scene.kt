@@ -71,7 +71,6 @@ class Scene(private val ctx: Context) {
     }
     private val dayTint = Paint()
     private val nightDim = Paint()
-    private val haloPaint = Paint()
     private val cloudPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val fogPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val starPaint = stroke(0xFFFFEBC0.toInt(), 1.3f)
@@ -88,7 +87,6 @@ class Scene(private val ctx: Context) {
     private val flashPaint = Paint().apply { color = 0xFFDCD8FF.toInt() }
     private val rect = RectF()
     private val pts = FloatArray(4)
-    private var haloShader: Shader? = null
 
     // ---- ambient things ----
     private class Star(val x: Float, val y: Float, val size: Float, val speed: Float, val phase: Float)
@@ -280,10 +278,6 @@ class Scene(private val ctx: Context) {
         rect.set(0f, 0f, kf.w, kf.h)
         c.drawBitmap(r.bmp, null, rect, bgPaint)
 
-        kf.moon?.let { m ->
-            if (r.moonShade == null || abs(env.moon.phase - r.shadePhase) > 0.002 || env.southern != r.shadeSouth) rebuildMoonShade(r, m)
-            r.moonShade?.let { c.drawBitmap(it, m.x0, m.y0, plain) }
-        }
 
         // Windows and lanterns flicker.
         val f = 0.5f + 0.5f * (sin(t * 1.7f) * 0.55f + sin(t * 4.3f + 1f) * 0.3f + sin(t * 9.1f) * 0.15f)
@@ -378,18 +372,10 @@ class Scene(private val ctx: Context) {
         val layer = c.saveLayer(vis.left, 0f, vis.right, bottom, null)
 
         val night = env.weight(Env.NIGHT)
-        val nightKf = Keyframes.all[Env.NIGHT]
+        c.save()
+        c.concat(toWorld[Env.NIGHT])
+        drawTwilight(c)
         if (night > 0.01f) {
-            c.save()
-            c.concat(toWorld[Env.NIGHT])
-            val m = nightKf.moon!!
-            // A thinner moon gives off less glow.
-            val dim = ((1f - env.moon.illumination.toFloat()) * 0.85f * night).coerceIn(0f, 1f)
-            if (dim > 0.02f) {
-                haloPaint.shader = haloShader
-                haloPaint.alpha = (255 * dim).toInt()
-                c.drawCircle(m.cx, m.cy, m.r * 2f, haloPaint)
-            }
             val starVis = night * (if (env.overcast) 0.25f else 1f)
             for (s in stars) {
                 val tw = 0.5f + 0.5f * sin(t * s.speed + s.phase)
@@ -400,8 +386,10 @@ class Scene(private val ctx: Context) {
                 c.drawLine(s.x - rr, s.y, s.x + rr, s.y, starPaint)
                 c.drawLine(s.x, s.y - rr, s.x, s.y + rr, starPaint)
             }
-            c.restore()
         }
+        drawSun(c)
+        drawMoon(c)
+        c.restore()
 
         if (dayTint.alpha > 0) c.drawRect(vis.left, 0f, vis.right, bottom, dayTint)
         if (nightDim.alpha > 0) c.drawRect(vis.left, 0f, vis.right, bottom, nightDim)
@@ -552,13 +540,6 @@ class Scene(private val ctx: Context) {
         nightDim.alpha = (255 * (1f - d) * when (e.sky) {
             Sky.STORM -> 0.35f; Sky.RAIN -> 0.22f; Sky.DRIZZLE -> 0.15f; Sky.CLOUDY -> 0.12f; else -> 0f
         }).toInt()
-        val m = Keyframes.all[Env.NIGHT].moon!!
-        if (haloShader == null) haloShader = RadialGradient(
-            m.cx, m.cy, m.r * 2f,
-            intArrayOf(0x00000000, 0x00000000, 0xE0120F2E.toInt(), 0x00120F2E),
-            floatArrayOf(0f, 0.49f, 0.53f, 1f),
-            Shader.TileMode.CLAMP,
-        )
 
         // Clouds: moonlit lavender at night, white by day, warm at sunset, darker in storms.
         val night = 0xFF9C9CD8.toInt()
@@ -625,17 +606,95 @@ class Scene(private val ctx: Context) {
         }
     }
 
-    private fun rebuildMoonShade(r: Res, m: MoonSpot) {
-        val mask = r.moonMask ?: return
+    // ------------------------------------------------------------- sun & moon
+
+    private val moonSprite = loadAsset("moon_sprite.png")
+    private val moonShade = Bitmap.createBitmap(moonSprite.width, moonSprite.height, Bitmap.Config.ARGB_8888)
+    private var shadePhase = -1.0
+    private var shadeSouth = false
+    private val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val moonGlow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val twiPaint = Paint()
+    private val moonPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+
+    /** Where the sun or moon is on its arc across the sky: 0 rising on the left, 1 setting on the right. */
+    private fun arc(u: Float, out: FloatArray) {
+        val a = (u - 0.5f) * PI.toFloat()
+        out[0] = ARC_CX + ARC_W * sin(a)
+        out[1] = ARC_HORIZON - ARC_H * cos(a)
+    }
+
+    private fun cloudiness() = when (env.sky) {
+        Sky.CLEAR -> 0f; Sky.PARTLY -> 0.25f; Sky.CLOUDY, Sky.FOG -> 0.75f; else -> 0.9f
+    }
+
+    private fun drawTwilight(c: Canvas) {
+        // Pink dawn and purple-rose dusk low in the sky.
+        val dawn = env.dawn
+        val dusk = env.dusk
+        if (dawn > 0.02f) {
+            twiPaint.shader = LinearGradient(0f, 0f, 0f, Keyframes.SKY_ROWS, 0x003A3A90, 0xFFF6A99A.toInt(), Shader.TileMode.CLAMP)
+            twiPaint.alpha = (255 * 0.5f * dawn).toInt()
+            c.drawRect(0f, 0f, Keyframes.W, Keyframes.SKY_ROWS, twiPaint)
+        }
+        if (dusk > 0.02f) {
+            twiPaint.shader = LinearGradient(0f, 0f, 0f, Keyframes.SKY_ROWS, 0xFF2E2470.toInt(), 0xFFE36E8E.toInt(), Shader.TileMode.CLAMP)
+            twiPaint.alpha = (255 * 0.45f * dusk).toInt()
+            c.drawRect(0f, 0f, Keyframes.W, Keyframes.SKY_ROWS, twiPaint)
+        }
+    }
+
+    private fun drawSun(c: Canvas) {
+        val u = env.sunU
+        if (u < -0.06f || u > 1.06f) return
+        arc(u, pts)
+        val x = pts[0]; val y = pts[1]
+        val high = sin(u.coerceIn(0f, 1f) * PI.toFloat())   // 0 at the horizon, 1 at midday
+        val k = kotlin.math.sqrt(high)
+        val core = lerpColor(0xFFFF9E50.toInt(), 0xFFFFF7DC.toInt(), k)
+        val glow = lerpColor(0xFFFF7A3A.toInt(), 0xFFFFF0C0.toInt(), k)
+        val hidden = 1f - 0.85f * cloudiness()
+        // A wide warm glow, stronger when the sun is low.
+        val gr = 170f + 130f * (1f - high)
+        sunPaint.shader = RadialGradient(x, y, gr, intArrayOf(glow and 0x00FFFFFF or (0x99 shl 24), glow and 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        sunPaint.alpha = (255 * hidden * (0.55f + 0.35f * (1f - high))).toInt()
+        c.drawCircle(x, y, gr, sunPaint)
+        sunPaint.shader = RadialGradient(x, y, 34f, intArrayOf(0xFFFFFFFF.toInt(), core, core and 0x00FFFFFF), floatArrayOf(0f, 0.75f, 1f), Shader.TileMode.CLAMP)
+        sunPaint.alpha = (255 * hidden).toInt()
+        c.drawCircle(x, y, 34f, sunPaint)
+    }
+
+    private fun drawMoon(c: Canvas) {
+        val u = env.moonU
+        if (u < -0.06f || u > 1.06f) return
+        if (abs(env.moon.phase - shadePhase) > 0.002 || env.southern != shadeSouth) rebuildMoonShade()
+        arc(u, pts)
+        val x = pts[0]; val y = pts[1]
+        val r = MOON_DRAW_R
+        // Bright at night, a pale ghost by day.
+        val strength = (0.4f + 0.6f * (1f - env.dayness)) * (1f - 0.7f * cloudiness())
+        val illum = env.moon.illumination.toFloat()
+        moonGlow.shader = RadialGradient(x, y, r * 2.3f, intArrayOf(0x66FFE8C0, 0x00FFE8C0), null, Shader.TileMode.CLAMP)
+        moonGlow.alpha = (255 * strength * illum * (1f - env.dayness)).toInt()
+        c.drawCircle(x, y, r * 2.3f, moonGlow)
+        val half = r * moonSprite.width / (2f * MOON_SPRITE_R)
+        rect.set(x - half, y - half, x + half, y + half)
+        moonPaint.alpha = (255 * strength).toInt()
+        c.drawBitmap(moonSprite, null, rect, moonPaint)
+        c.drawBitmap(moonShade, null, rect, moonPaint)
+    }
+
+    private fun rebuildMoonShade() {
+        val mask = moonSprite
         val phase = env.moon.phase
-        r.shadePhase = phase
-        r.shadeSouth = env.southern
-        val bmp = r.moonShade ?: Bitmap.createBitmap(mask.width, mask.height, Bitmap.Config.ARGB_8888).also { r.moonShade = it }
+        shadePhase = phase
+        shadeSouth = env.southern
+        val bmp = moonShade
         bmp.eraseColor(Color.TRANSPARENT)
         val c = Canvas(bmp)
-        val cx = m.cx - m.x0
-        val cy = m.cy - m.y0
-        val rad = m.r + 2f
+        val cx = mask.width / 2f
+        val cy = mask.height / 2f
+        val rad = MOON_SPRITE_R + 2f
         // Draw the dark part for a waxing moon (lit on the right), then mirror
         // it for a waning moon, and again for the southern hemisphere.
         var p = phase
@@ -658,17 +717,15 @@ class Scene(private val ctx: Context) {
         c.drawBitmap(mask, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
     }
 
+
     private fun pickStars(kf: Keyframe, r0: Res) {
         val sky = r0.sky
         val r = Random(11)
-        val m = kf.moon!!
         var tries = 0
         while (stars.size < 46 && tries < 3000) {
             tries++
             val x = 100f + r.nextFloat() * (kf.w - 105f)
             val y = 15f + r.nextFloat() * (kf.skyRows - 60f)
-            val dx = x - m.cx; val dy = y - m.cy
-            if (dx * dx + dy * dy < (m.r * 1.3f) * (m.r * 1.3f)) continue
             val a = Color.alpha(sky.getPixel((x / r0.sample).toInt().coerceIn(0, sky.width - 1), (y / r0.sample).toInt().coerceIn(0, sky.height - 1)))
             if (a < 220) continue
             stars.add(Star(x, y, 1.5f + r.nextFloat() * 3.5f, 0.6f + r.nextFloat() * 1.8f, r.nextFloat() * 6.28f))
@@ -839,6 +896,13 @@ class Scene(private val ctx: Context) {
 
     companion object {
         const val WORLD_H = 1672f
+        // The path the sun and moon take across the sky, in painting pixels.
+        const val ARC_CX = 560f
+        const val ARC_W = 390f
+        const val ARC_HORIZON = 660f
+        const val ARC_H = 500f
+        const val MOON_SPRITE_R = 149f
+        const val MOON_DRAW_R = 118f
         const val CLOUD_W = 360f
     }
 }

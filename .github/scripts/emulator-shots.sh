@@ -33,6 +33,10 @@ shot 08-sunset-cloudy    --ei time 3 --ei sky 2 --ei wind 1
 shot 09-morning-fog      --ei time 2 --ei sky 3 --ei wind 1
 shot 10-midday-windy     --ei time 1 --ei sky 1 --ei wind 3
 
+# A whole fast day (2 minutes), one picture every 10 seconds.
+adb shell am start -S -W -n $APP/.PreviewActivity --ei time 5 --ei sky 0 --ei wind 1
+for i in $(seq -w 1 12); do sleep 10; adb exec-out screencap -p > "shots/day-$i.png"; done
+
 # A 20 second recording of the fast day, to see the fades and the dragon move.
 adb shell am start -S -W -n $APP/.PreviewActivity --ei time 5 --ei sky 1 --ei wind 2
 sleep 3

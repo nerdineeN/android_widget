@@ -42,7 +42,7 @@ object Keyframes {
     val FIREFLIES = RectF(130f, 1050f, 550f, 1470f)
 
     val all = listOf(
-        Keyframe("night", lit = 1f, glintColor = 0xFFFFE2A6.toInt(), hasMoon = true),
+        Keyframe("night", lit = 1f, glintColor = 0xFFFFE2A6.toInt()),
         Keyframe("morning", lit = 0.35f, glintColor = 0xFFFFFFFF.toInt()),
         Keyframe("midday", lit = 0.2f, glintColor = 0xFFFFFFFF.toInt()),
         Keyframe("sunset", lit = 0.85f, glintColor = 0xFFFFC27A.toInt()),

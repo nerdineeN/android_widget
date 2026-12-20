@@ -21,6 +21,13 @@ data class Env(
     val kfFrom: Int = 0,
     val kfTo: Int = 0,
     val kfMix: Float = 0f,
+    /** Sun's trip across the sky: 0 at sunrise, 1 at sunset. */
+    val sunU: Float = 0.5f,
+    /** Moon's trip across the sky: 0 at moonrise, 1 at moonset. */
+    val moonU: Float = -1f,
+    /** Pink dawn and rosy dusk glow strength, 0..1. */
+    val dawn: Float = 0f,
+    val dusk: Float = 0f,
 ) {
     /** How much of painting [k] is showing, 0..1. */
     fun weight(k: Int): Float = (if (kfFrom == k) 1f - kfMix else 0f) + (if (kfTo == k) kfMix else 0f)
@@ -72,6 +79,24 @@ data class Env(
                 4 -> Triple(NIGHT, NIGHT, 0f)
                 else -> paintingsAt(nowMin, sunrise, sunset)
             }
+            // When a preview time is picked, put the sun and sky where they would be then.
+            val skyMin = when (overrideTime) {
+                1 -> (sunrise + sunset) / 2f
+                2 -> sunrise + 45f
+                3 -> sunset - 20f
+                4 -> sunset + 240f
+                else -> nowMin
+            }
+            val sunU = (skyMin - sunrise) / (sunset - sunrise)
+            // The moon crosses the sky about phase x 24 hours after the sun does.
+            val moon = MoonPhase.at(nowMs)
+            val noon = (sunrise + sunset) / 2f
+            val moonRise = noon + moon.phase.toFloat() * 1440f - 360f
+            var mm = (skyMin - moonRise) % 1440f
+            if (mm < 0) mm += 1440f
+            val moonU = mm / 720f
+            val dawn = if (overrideTime == 2) 0.6f else bump2(skyMin - (sunrise - 10f), 60f)
+            val dusk = if (overrideTime == 3) 0.5f else bump2(skyMin - (sunset + 20f), 65f)
             fun blend(v: FloatArray) = v[from] + (v[to] - v[from]) * mix
             val dayness = blend(DAY)
             val twilight = blend(TWI)
@@ -93,7 +118,8 @@ data class Env(
                 windKmh = wind,
                 fastDay = overrideTime == FAST_DAY,
                 kfFrom = from, kfTo = to, kfMix = mix,
-                moon = MoonPhase.at(nowMs),
+                sunU = sunU, moonU = moonU, dawn = dawn, dusk = dusk,
+                moon = moon,
                 southern = lat < 0,
             )
         }
@@ -109,20 +135,21 @@ data class Env(
         fun paintingsAt(t: Float, sr: Float, ss: Float): Triple<Int, Int, Float> {
             fun fade(a: Float, b: Float) = smooth(((t - a) / (b - a)).coerceIn(0f, 1f))
             return when {
-                t < sr - 50f -> Triple(NIGHT, NIGHT, 0f)
-                t < sr + 5f -> Triple(NIGHT, MORNING, fade(sr - 50f, sr + 5f))
-                t < sr + 150f -> Triple(MORNING, MORNING, 0f)
-                t < sr + 210f -> Triple(MORNING, MIDDAY, fade(sr + 150f, sr + 210f))
-                t < ss - 120f -> Triple(MIDDAY, MIDDAY, 0f)
-                t < ss - 55f -> Triple(MIDDAY, SUNSET, fade(ss - 120f, ss - 55f))
-                t < ss + 15f -> Triple(SUNSET, SUNSET, 0f)
-                t < ss + 65f -> Triple(SUNSET, NIGHT, fade(ss + 15f, ss + 65f))
+                t < sr - 70f -> Triple(NIGHT, NIGHT, 0f)
+                t < sr + 20f -> Triple(NIGHT, MORNING, fade(sr - 70f, sr + 20f))
+                t < sr + 100f -> Triple(MORNING, MORNING, 0f)
+                t < sr + 220f -> Triple(MORNING, MIDDAY, fade(sr + 100f, sr + 220f))
+                t < ss - 200f -> Triple(MIDDAY, MIDDAY, 0f)
+                t < ss - 40f -> Triple(MIDDAY, SUNSET, fade(ss - 200f, ss - 40f))
+                t < ss + 10f -> Triple(SUNSET, SUNSET, 0f)
+                t < ss + 80f -> Triple(SUNSET, NIGHT, fade(ss + 10f, ss + 80f))
                 else -> Triple(NIGHT, NIGHT, 0f)
             }
         }
 
         private fun ramp(v: Float, a: Float, b: Float) = ((v - a) / (b - a)).coerceIn(0f, 1f)
         private fun bump(m: Float) = smooth((1f - abs(m) / 85f).coerceIn(0f, 1f))
+        private fun bump2(m: Float, width: Float) = smooth((1f - abs(m) / width).coerceIn(0f, 1f))
         private fun smooth(x: Float) = x * x * (3f - 2f * x)
     }
 }
