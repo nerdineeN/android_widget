@@ -897,8 +897,8 @@ class Scene(private val ctx: Context) {
     companion object {
         const val WORLD_H = 1672f
         // The path the sun and moon take across the sky, in painting pixels.
-        const val ARC_CX = 560f
-        const val ARC_W = 390f
+        const val ARC_CX = 490f
+        const val ARC_W = 330f
         const val ARC_HORIZON = 660f
         const val ARC_H = 500f
         const val MOON_SPRITE_R = 149f
