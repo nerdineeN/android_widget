@@ -46,7 +46,7 @@ class PreviewActivity : Activity() {
      */
     private fun renderFrames(name: String, frames: Int, fw: Int, fh: Int, align: Float) {
         Thread {
-            val dir = File(getExternalFilesDir(null), "frames/$name").apply { deleteRecursively(); mkdirs() }
+            val dir = File(filesDir, "frames/$name").apply { deleteRecursively(); mkdirs() }
             val scene = Scene(applicationContext)
             scene.alignY = align
             scene.setSize(fw, fh)
