@@ -94,6 +94,8 @@ class Scene(private val ctx: Context) {
 
     private class Cloud(var x: Float, val y: Float, val scale: Float, val depth: Float, val kind: Int, val alpha: Float)
     private val activeClouds = ArrayList<Cloud>()
+    /** Thin, faster clouds that drift in front of the castle and cliffs. */
+    private val frontClouds = ArrayList<Cloud>()
 
     private class Glint(val x: Float, val y: Float, val len: Float, val freq: Float, val phase: Float)
 
@@ -112,8 +114,11 @@ class Scene(private val ctx: Context) {
     private val ripples = ArrayList<Ripple>()
 
     private class Petal(
-        var x: Float, var y: Float, var vy: Float, var rot: Float, val spin: Float,
-        val size: Float, val color: Int, val phase: Float,
+        var x: Float, var y: Float, var vx: Float, var vy: Float,
+        var rot: Float, var spin: Float, val size: Float, val color: Int, val phase: Float,
+        val speedMul: Float, val fall: Float, val flutterF: Float, val flutterA: Float,
+        var flip: Float, val flipSpeed: Float, var swirl: Float = 0f, var swirlAng: Float = 0f,
+        var nextSwirl: Float = 2f,
     )
     private val petals = ArrayList<Petal>()
     private val petalPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -181,6 +186,7 @@ class Scene(private val ctx: Context) {
         if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPainting(c, env.kfTo, env.kfMix)
 
         drawSky(c)
+        drawFrontClouds(c)
         drawFog(c)
         drawFireflies(c)
         drawPetals(c)
@@ -202,21 +208,47 @@ class Scene(private val ctx: Context) {
         val wantPetals = if (env.sky == Sky.SNOW) 0 else ((env.windKmh - 14f) / 45f * 45f).toInt().coerceIn(0, 45)
         while (petals.size < wantPetals) petals.add(newPetal(fromEdge = petals.isNotEmpty()))
         while (petals.size > wantPetals) petals.removeAt(petals.size - 1)
+        // Gusts come and go for everyone; each petal also has its own weight, flutter and
+        // the odd little whirl, so they tumble instead of marching across in lines.
+        val gust = (0.65f + 0.45f * sin(t * 0.37f + 1.3f) + 0.25f * sin(t * 1.13f)).coerceAtLeast(0.15f)
+        val ease = (dt * 1.8f).coerceAtMost(1f)
         for (p in petals) {
-            p.x += (env.windKmh * 2.4f + p.size * 6f) * dt
-            p.y += (p.vy + sin(t * 3f + p.phase) * 30f) * dt
+            val turbX = 55f * sin(p.y * 0.011f + t * 0.9f + p.phase) + 25f * sin(t * 2.3f + p.phase * 3f)
+            val turbY = 45f * cos(p.x * 0.009f - t * 0.7f + p.phase * 2f)
+            val tvx = env.windKmh * 2.4f * gust * p.speedMul + turbX
+            val tvy = p.fall + p.flutterA * sin(t * p.flutterF + p.phase) + turbY
+            p.vx += (tvx - p.vx) * ease
+            p.vy += (tvy - p.vy) * ease
+
+            p.nextSwirl -= dt
+            if (p.nextSwirl <= 0f && p.swirl <= 0f) {
+                p.swirl = 0.8f + rnd.nextFloat() * 1.4f
+                p.swirlAng = rnd.nextFloat() * 6.28f
+                p.nextSwirl = 3f + rnd.nextFloat() * 9f
+                p.spin = (rnd.nextFloat() - 0.5f) * 700f
+            }
+            var sx = 0f; var sy = 0f
+            if (p.swirl > 0f) {
+                p.swirl -= dt
+                p.swirlAng += dt * 5.5f
+                val r = 70f + p.size * 10f
+                sx = cos(p.swirlAng) * r; sy = sin(p.swirlAng) * r
+            }
+
+            p.x += (p.vx + sx) * dt
+            p.y += (p.vy + sy) * dt
             p.rot += p.spin * dt
-            if (p.x > vis.right + 20f || p.y > vis.bottom + 20f) {
-                val n = newPetal(fromEdge = true)
-                p.x = n.x; p.y = n.y; p.vy = n.vy
+            p.flip += p.flipSpeed * dt
+            if (p.x > vis.right + 30f || p.y > vis.bottom + 30f || p.y < vis.top - 150f || p.x < vis.left - 200f) {
+                resetPetal(p)
             }
         }
 
         val wind = 6f + env.windKmh * 0.8f
-        for (cl in activeClouds) {
+        for (list in arrayOf(activeClouds, frontClouds)) for (cl in list) {
             cl.x += wind * cl.depth * dt
             val w = CLOUD_W * cl.scale
-            if (cl.x > vis.right + 20f) cl.x = vis.left - w - rnd.nextFloat() * 120f
+            if (cl.x > vis.right + 20f) cl.x = vis.left - w - rnd.nextFloat() * 160f
         }
 
         if (drops.isNotEmpty()) {
@@ -417,6 +449,16 @@ class Scene(private val ctx: Context) {
         c.restoreToCount(layer)
     }
 
+    /** Wisps that pass in front of the castle, unmasked, softer than the sky clouds. */
+    private fun drawFrontClouds(c: Canvas) {
+        for (cl in frontClouds) {
+            val bmp = clouds[cl.kind]
+            rect.set(cl.x, cl.y, cl.x + bmp.width * cl.scale, cl.y + bmp.height * cl.scale * 0.7f)
+            cloudPaint.alpha = (255 * cl.alpha).toInt()
+            c.drawBitmap(bmp, null, rect, cloudPaint)
+        }
+    }
+
     private fun drawFog(c: Canvas) {
         val amount = when (env.sky) {
             Sky.FOG -> 1f
@@ -460,13 +502,39 @@ class Scene(private val ctx: Context) {
     }
 
     private fun newPetal(fromEdge: Boolean): Petal {
-        // Most petals start near the wisteria on the left side of the painting.
-        val y = if (rnd.nextFloat() < 0.6f) rnd.nextFloat() * 1200f else rnd.nextFloat() * 1800f
-        val x = if (fromEdge) vis.left - 10f - rnd.nextFloat() * 80f else vis.left + rnd.nextFloat() * vis.width()
-        return Petal(
-            x, y, 10f + rnd.nextFloat() * 40f, rnd.nextFloat() * 360f, (rnd.nextFloat() - 0.5f) * 400f,
-            2.5f + rnd.nextFloat() * 3f, petalColors[rnd.nextInt(petalColors.size)], rnd.nextFloat() * 6.28f,
+        val size = 2.2f + rnd.nextFloat() * 3.5f
+        val p = Petal(
+            x = 0f, y = 0f, vx = 0f, vy = 0f,
+            rot = rnd.nextFloat() * 360f, spin = (rnd.nextFloat() - 0.5f) * 500f,
+            size = size, color = petalColors[rnd.nextInt(petalColors.size)], phase = rnd.nextFloat() * 6.28f,
+            // Small petals are light and fast; big ones lazier.
+            speedMul = 0.45f + rnd.nextFloat() * 0.9f + (5.7f - size) * 0.08f,
+            fall = 8f + rnd.nextFloat() * 45f,
+            flutterF = 1.2f + rnd.nextFloat() * 3.5f,
+            flutterA = 15f + rnd.nextFloat() * 55f,
+            flip = rnd.nextFloat() * 6.28f, flipSpeed = 2f + rnd.nextFloat() * 7f,
+            nextSwirl = rnd.nextFloat() * 8f,
         )
+        if (fromEdge) resetPetal(p) else {
+            p.x = vis.left + rnd.nextFloat() * vis.width()
+            p.y = vis.top + rnd.nextFloat() * vis.height()
+        }
+        p.vx = env.windKmh * 2.4f * p.speedMul
+        return p
+    }
+
+    private fun resetPetal(p: Petal) {
+        // Mostly in from the left (where the wisteria hangs), sometimes drifting down from above.
+        if (rnd.nextFloat() < 0.7f) {
+            p.x = vis.left - 10f - rnd.nextFloat() * 120f
+            p.y = if (rnd.nextFloat() < 0.6f) rnd.nextFloat() * 1200f else rnd.nextFloat() * WORLD_H
+        } else {
+            p.x = vis.left + rnd.nextFloat() * vis.width() * 0.7f
+            p.y = vis.top - 10f - rnd.nextFloat() * 60f
+        }
+        p.vx = env.windKmh * 1.5f * p.speedMul
+        p.vy = p.fall
+        p.swirl = 0f
     }
 
     private fun drawPetals(c: Canvas) {
@@ -475,7 +543,9 @@ class Scene(private val ctx: Context) {
             petalPaint.alpha = 220
             c.save()
             c.rotate(p.rot, p.x, p.y)
-            rect.set(p.x - p.size, p.y - p.size * 0.5f, p.x + p.size, p.y + p.size * 0.5f)
+            // Tumbling: the petal turns edge-on and back as it flips over.
+            val w = p.size * (0.2f + 0.8f * abs(cos(p.flip)))
+            rect.set(p.x - w, p.y - p.size * 0.5f, p.x + w, p.y + p.size * 0.5f)
             c.drawOval(rect, petalPaint)
             c.restore()
         }
@@ -565,6 +635,25 @@ class Scene(private val ctx: Context) {
                         y = 20f + (i.toFloat() / max(1, count)) * 520f + rnd.nextFloat() * 60f,
                         scale = scale, depth = 0.6f + scale * 0.35f,
                         kind = rnd.nextInt(clouds.size), alpha = alpha * (0.75f + rnd.nextFloat() * 0.25f),
+                    )
+                )
+            }
+        }
+        // A few soft, quicker wisps cross in front of the castle and cliffs.
+        val frontCount = when (e.sky) {
+            Sky.CLEAR -> 0; Sky.PARTLY -> 2; Sky.CLOUDY, Sky.DRIZZLE, Sky.SNOW -> 3; Sky.FOG, Sky.RAIN -> 4; Sky.STORM -> 4
+        }
+        val frontAlpha = if (e.sky == Sky.FOG) 0.38f else 0.5f
+        if (frontClouds.size != frontCount) {
+            frontClouds.clear()
+            repeat(frontCount) { i ->
+                val scale = 1.3f + rnd.nextFloat() * 0.9f
+                frontClouds.add(
+                    Cloud(
+                        x = vis.left - 300f + rnd.nextFloat() * (vis.width() + 300f),
+                        y = 300f + (i.toFloat() / max(1, frontCount)) * 650f + rnd.nextFloat() * 90f,
+                        scale = scale, depth = 1.25f + rnd.nextFloat() * 0.4f,
+                        kind = rnd.nextInt(clouds.size), alpha = frontAlpha * (0.7f + rnd.nextFloat() * 0.3f),
                     )
                 )
             }
