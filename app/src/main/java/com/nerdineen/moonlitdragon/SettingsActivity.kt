@@ -40,8 +40,10 @@ class SettingsActivity : Activity() {
     private lateinit var tempButton: Button
     private lateinit var seasonButton: Button
     private lateinit var batteryButton: Button
+    private lateinit var sceneButton: Button
 
     private val gold = 0xFFE9C46A.toInt()
+    private val SCENE_CHOICES = listOf("Moonlit castle (with dragon)", "Western porch")
     private val BATTERY_CHOICES = listOf("Balanced (20 fps)", "Smooth (30 fps)", "Battery saver (10 fps)")
     private val violet = 0xFF1B1638.toInt()
 
@@ -53,7 +55,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(24), dp(48), dp(24), dp(32))
         }
         root.addView(text("Moonlit Dragon", 30f, gold, bold = true))
-        root.addView(text("A little dragon over your castle, with tonight's real moon and your sky's weather.", 15f, 0xFFE8E0FF.toInt()).apply {
+        root.addView(text("Your paintings, alive: tonight's real moon, your sky's weather and the light of the day. Pick a scene below.", 15f, 0xFFE8E0FF.toInt()).apply {
             setPadding(0, dp(6), 0, dp(18))
         })
 
@@ -66,6 +68,8 @@ class SettingsActivity : Activity() {
         }
         root.addView(status)
 
+        sceneButton = button("") { cycle("scene", SCENE_CHOICES.size) }
+        root.addView(sceneButton)
         root.addView(button("Set as my wallpaper") { setWallpaper() })
         root.addView(button("Watch it here") { startActivity(Intent(this, PreviewActivity::class.java)) })
         locationButton = button("Use my location for weather") { askLocation() }
@@ -145,6 +149,7 @@ class SettingsActivity : Activity() {
         windButton.text = "Wind: " + Env.WIND_CHOICES[ow.coerceIn(0, Env.WIND_CHOICES.lastIndex)]
         timeButton.text = "Time of day: " + Env.TIME_CHOICES[ot.coerceIn(0, Env.TIME_CHOICES.lastIndex)]
         tempButton.text = "Temperature: " + Env.TEMP_CHOICES[oT.coerceIn(0, Env.TEMP_CHOICES.lastIndex)]
+        sceneButton.text = "Scene: " + SCENE_CHOICES[prefs.getInt("scene", 0).coerceIn(0, SCENE_CHOICES.lastIndex)]
         batteryButton.text = "Motion: " + BATTERY_CHOICES[prefs.getInt("battery_mode", 0).coerceIn(0, BATTERY_CHOICES.lastIndex)]
         seasonButton.text = "Season: " + Env.SEASON_CHOICES[oS.coerceIn(0, Env.SEASON_CHOICES.lastIndex)]
     }

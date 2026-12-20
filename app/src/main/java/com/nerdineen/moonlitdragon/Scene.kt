@@ -41,9 +41,30 @@ class Scene(private val ctx: Context) {
     private val seasonFx = SeasonFx()
 
     private val toWorld = Array(Keyframes.all.size) { Matrix() }
-    private val kfGlints = Keyframes.all.map { makeGlints(it) }
-    private val kfLanterns = Keyframes.all.map { kf ->
+    /** Which painting this scene was built for; when the choice changes, it rebuilds. */
+    private var def = Keyframes.def
+    private var kfGlints = Keyframes.all.map { makeGlints(it) }
+    private var kfLanterns = makeLanterns()
+
+    private fun makeLanterns() = Keyframes.all.map { kf ->
         kf.lanterns.map { RadialGradient(it[0], it[1], it[2], 0x70FFC070, 0x00FFC070, Shader.TileMode.CLAMP) }
+    }
+
+    /** Switches to the painting picked in the app, if it changed. */
+    private fun followSceneChoice() {
+        val want = Keyframes.byId(WeatherRepo.prefs(ctx).getInt("scene", Keyframes.CASTLE_ID))
+        if (want !== Keyframes.def) {
+            Keyframes.def = want
+            Cache.trim()
+        }
+        if (def !== Keyframes.def) {
+            def = Keyframes.def
+            stars.clear()
+            kfGlints = Keyframes.all.map { makeGlints(it) }
+            kfLanterns = makeLanterns()
+            activeClouds.clear(); frontClouds.clear()
+            baseDirty = true
+        }
     }
 
     // The world is the screen, scaled so it is WORLD_H units tall.
@@ -131,6 +152,7 @@ class Scene(private val ctx: Context) {
     private val bolt = Path()
 
     init {
+        followSceneChoice()
         applyEnv()
     }
 
@@ -161,10 +183,12 @@ class Scene(private val ctx: Context) {
     }
 
     fun onTap(sx: Float, sy: Float) {
+        if (!def.hasDragon) return
         dragon.callTo(sx / worldScale, sy / worldScale)
     }
 
     fun updateEnvironment() {
+        followSceneChoice()
         env = Env.compute(ctx)
         applyEnv()
     }
@@ -172,6 +196,7 @@ class Scene(private val ctx: Context) {
     // ------------------------------------------------------------------ frame
 
     fun draw(c: Canvas, dt: Float) {
+        if (def !== Keyframes.def) followSceneChoice()
         t += dt
         envTimer -= dt
         if (envTimer <= 0f) {
@@ -214,8 +239,11 @@ class Scene(private val ctx: Context) {
         drawFireflies(c)
         drawPetals(c)
         seasonFx.drawFront(c, t, env, toWorld[env.dominant])
-        dragon.drawSparks(c, sparkPaint, 0.55f + 0.45f * (1f - env.dayness))
-        dragon.draw(c)
+        drawSteam(c)
+        if (def.hasDragon) {
+            dragon.drawSparks(c, sparkPaint, 0.55f + 0.45f * (1f - env.dayness))
+            dragon.draw(c)
+        }
         drawPrecipitation(c)
         if (flash > 0.01f) {
             flashPaint.alpha = (110 * flash).toInt()
@@ -226,8 +254,11 @@ class Scene(private val ctx: Context) {
     }
 
     private fun step(dt: Float) {
-        dragon.wind = env.windKmh
-        dragon.update(dt, t, vis)
+        if (def.hasDragon) {
+            dragon.wind = env.windKmh
+            dragon.update(dt, t, vis)
+        }
+        seasonFx.flowers = def.flowers
         seasonFx.step(dt, t, env, vis)
         dragonPath?.let { p ->
             // Scripted flight across the screen, off one side to off the other.
@@ -444,7 +475,7 @@ class Scene(private val ctx: Context) {
             glintPaint.alpha = a
             c.drawLine(g.x - g.len / 2f, g.y, g.x + g.len / 2f, g.y, glintPaint)
         }
-        for (r in ripples) {
+        if (kf.water.isNotEmpty()) for (r in ripples) {
             val area = kf.water[r.area.coerceIn(0, kf.water.lastIndex)]
             val x = area.left + r.u * area.width()
             val y = area.top + r.v * area.height()
@@ -458,8 +489,10 @@ class Scene(private val ctx: Context) {
 
     private fun makeGlints(kf: Keyframe): List<Glint> {
         val r = Random(kf.name.hashCode())
+        val reflect = kf.reflect
+        if (kf.water.isEmpty() || reflect == null) return emptyList()
         return List(36) {
-            val area = if (r.nextFloat() < 0.55f) kf.reflect else kf.water[r.nextInt(kf.water.size)]
+            val area = if (r.nextFloat() < 0.55f) reflect else kf.water[r.nextInt(kf.water.size)]
             Glint(
                 area.left + r.nextFloat() * area.width(), area.top + r.nextFloat() * area.height(),
                 6f + r.nextFloat() * 14f, 0.6f + r.nextFloat() * 1.6f, r.nextFloat() * 6.28f,
@@ -543,7 +576,7 @@ class Scene(private val ctx: Context) {
             else -> 0f
         }
         if (amount <= 0f) return
-        val bands = floatArrayOf(700f, 1000f, 1300f, 1580f)
+        val bands = def.fogBands
         for ((i, y) in bands.withIndex()) {
             val w = 1100f
             val speed = 8f + i * 4f + env.windKmh * 0.9f
@@ -648,6 +681,36 @@ class Scene(private val ctx: Context) {
         }
     }
 
+    private val steamDot: Bitmap by lazy {
+        val b = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(24f, 24f, 24f, intArrayOf(0xCCFFFFFF.toInt(), 0x55FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        }
+        Canvas(b).drawCircle(24f, 24f, 24f, p)
+        b
+    }
+    private val steamPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** Soft curls of steam rising from the coffee mug. */
+    private fun drawSteam(c: Canvas) {
+        val s = def.steam ?: return
+        c.save()
+        c.concat(toWorld[env.dominant])
+        val wind = env.windKmh * 0.6f
+        for (i in 0 until 14) {
+            val period = 3.2f + (i % 3) * 0.5f
+            val age = ((t + i * 0.37f) % period) / period          // 0 at the cup, 1 gone
+            val y = s[1] - age * 85f
+            val x = s[0] + sin(age * 7f + i * 1.7f + t * 0.8f) * (3f + age * 10f) + age * age * wind + ((i % 3) - 1) * 4f
+            val r = 4f + age * 13f
+            val fade = (if (age < 0.15f) age / 0.15f else 1f) * (1f - age)
+            steamPaint.alpha = (110 * fade * (0.7f + 0.3f * (1f - env.dayness))).toInt()
+            rect.set(x - r, y - r, x + r, y + r)
+            c.drawBitmap(steamDot, null, rect, steamPaint)
+        }
+        c.restore()
+    }
+
     // ------------------------------------------------------------ environment
 
     private fun applyEnv() {
@@ -726,7 +789,7 @@ class Scene(private val ctx: Context) {
             }
         }
         // A few soft, quicker wisps cross in front of the castle and cliffs.
-        val frontCount = when (e.sky) {
+        val frontCount = if (!def.frontClouds) 0 else when (e.sky) {
             Sky.CLEAR -> 0; Sky.PARTLY -> 2; Sky.CLOUDY, Sky.DRIZZLE, Sky.SNOW -> 3; Sky.FOG, Sky.RAIN -> 4; Sky.STORM -> 4
         }
         val frontAlpha = if (e.sky == Sky.FOG) 0.5f else 0.66f
@@ -795,8 +858,8 @@ class Scene(private val ctx: Context) {
     /** Where the sun or moon is on its arc across the sky: 0 rising on the left, 1 setting on the right. */
     private fun arc(u: Float, out: FloatArray) {
         val a = (u - 0.5f) * PI.toFloat()
-        out[0] = ARC_CX + ARC_W * sin(a)
-        out[1] = ARC_HORIZON - ARC_H * cos(a)
+        out[0] = def.arcCx + def.arcW * sin(a)
+        out[1] = def.arcHorizon - def.arcH * cos(a)
     }
 
     private fun cloudiness() = when (env.sky) {
@@ -808,14 +871,14 @@ class Scene(private val ctx: Context) {
         val dawn = env.dawn
         val dusk = env.dusk
         if (dawn > 0.02f) {
-            twiPaint.shader = LinearGradient(0f, 0f, 0f, Keyframes.SKY_ROWS, 0x003A3A90, 0xFFF6A99A.toInt(), Shader.TileMode.CLAMP)
+            twiPaint.shader = LinearGradient(0f, 0f, 0f, def.skyRows, 0x003A3A90, 0xFFF6A99A.toInt(), Shader.TileMode.CLAMP)
             twiPaint.alpha = (255 * 0.5f * dawn).toInt()
-            c.drawRect(0f, 0f, Keyframes.W, Keyframes.SKY_ROWS, twiPaint)
+            c.drawRect(0f, 0f, Keyframes.W, def.skyRows, twiPaint)
         }
         if (dusk > 0.02f) {
-            twiPaint.shader = LinearGradient(0f, 0f, 0f, Keyframes.SKY_ROWS, 0xFF2E2470.toInt(), 0xFFE36E8E.toInt(), Shader.TileMode.CLAMP)
+            twiPaint.shader = LinearGradient(0f, 0f, 0f, def.skyRows, 0xFF2E2470.toInt(), 0xFFE36E8E.toInt(), Shader.TileMode.CLAMP)
             twiPaint.alpha = (255 * 0.45f * dusk).toInt()
-            c.drawRect(0f, 0f, Keyframes.W, Keyframes.SKY_ROWS, twiPaint)
+            c.drawRect(0f, 0f, Keyframes.W, def.skyRows, twiPaint)
         }
     }
 
@@ -845,7 +908,7 @@ class Scene(private val ctx: Context) {
         if (abs(env.moon.phase - shadePhase) > 0.002 || env.southern != shadeSouth) rebuildMoonShade()
         arc(u, pts)
         val x = pts[0]; val y = pts[1]
-        val r = MOON_DRAW_R
+        val r = def.moonR
         // Bright at night, a pale ghost by day.
         val strength = (0.4f + 0.6f * (1f - env.dayness)) * (1f - 0.7f * cloudiness())
         val illum = env.moon.illumination.toFloat()
@@ -1042,9 +1105,9 @@ class Scene(private val ctx: Context) {
             shared.getOrPut("$name@$sample") { load(ctx, name, sample) }
 
         private fun build(ctx: Context, kf: Keyframe, sample: Int) = Res(
-            bmp = load(ctx, "kf_${kf.name}.jpg", sample),
-            sky = sharedFile(ctx, "sky.png", sample),
-            lights = if (kf.hasLights) sharedFile(ctx, "lights.png", sample) else null,
+            bmp = load(ctx, kf.file, sample),
+            sky = sharedFile(ctx, "${Keyframes.def.prefix}sky.png", sample),
+            lights = if (kf.hasLights) sharedFile(ctx, "${Keyframes.def.prefix}lights.png", sample) else null,
             moonMask = if (kf.moon != null) sharedFile(ctx, "moon.png", 1) else null,
             sample = sample.toFloat(),
         )
@@ -1059,6 +1122,7 @@ class Scene(private val ctx: Context) {
         fun trim(keep: Set<Int> = emptySet()) {
             for (k in res.indices) if (k !in keep) res[k] = null
             if (res.all { it == null }) shared.clear()
+            if (keep.isEmpty()) { shared.clear(); wanted.clear() }
         }
 
         fun load(ctx: Context, name: String, sample: Int): Bitmap =
@@ -1074,12 +1138,7 @@ class Scene(private val ctx: Context) {
     companion object {
         const val WORLD_H = 1672f
         // The path the sun and moon take across the sky, in painting pixels.
-        const val ARC_CX = 490f
-        const val ARC_W = 330f
-        const val ARC_HORIZON = 660f
-        const val ARC_H = 500f
         const val MOON_SPRITE_R = 138.5f
-        const val MOON_DRAW_R = 118f
         const val CLOUD_W = 360f
     }
 }

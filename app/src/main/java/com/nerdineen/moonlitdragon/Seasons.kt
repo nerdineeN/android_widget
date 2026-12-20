@@ -65,6 +65,9 @@ class SeasonFx {
 
     private val rect = RectF()
 
+    /** Where the butterflies like to land in this painting, x/y pairs. */
+    var flowers = Keyframes.CASTLE.flowers
+
     /** Builds the frost picture for a screen of this size (drawn at a third of the size). */
     fun setSize(w: Int, h: Int) {
         val fw = max(64, w / 3); val fh = max(64, h / 3)
@@ -136,7 +139,7 @@ class SeasonFx {
 
     private fun pickFlower(b: Butterfly) {
         // Wisteria and flowers along the left side and the bridge, in painting pixels.
-        val spots = floatArrayOf(90f, 1100f, 160f, 1300f, 230f, 1450f, 300f, 1420f, 120f, 1560f, 330f, 1520f, 380f, 1250f, 260f, 1050f)
+        val spots = flowers
         val i = rnd.nextInt(spots.size / 2) * 2
         b.tx = spots[i] + (rnd.nextFloat() - 0.5f) * 60f
         b.ty = spots[i + 1] + (rnd.nextFloat() - 0.5f) * 60f
