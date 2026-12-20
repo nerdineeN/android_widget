@@ -46,6 +46,7 @@ shot 41-greek-midday  --ei scene 4 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 
 shot 42-greek-sunset  --ei scene 4 --ei time 3 --ei sky 0 --ei wind 1
 shot 43-greek-rain    --ei scene 4 --ei time 2 --ei sky 5 --ei wind 2
 shot 50-neon-night   --ei scene 5 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
+for i in 1 2 3 4; do sleep 0.7; adb exec-out screencap -p > "shots/54-neon-tail-$i.png"; done
 shot 51-neon-midday  --ei scene 5 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
 shot 52-neon-sunset  --ei scene 5 --ei time 3 --ei sky 0 --ei wind 1
 shot 53-neon-rain    --ei scene 5 --ei time 2 --ei sky 5 --ei wind 2

@@ -51,6 +51,12 @@ class SceneDef(
     val steam: FloatArray?,
     /** A moon painted into the picture (x, y, radius) that stays put and gets the real phase, or null for a moving moon. */
     val fixedMoon: FloatArray? = null,
+    /**
+     * A tail that swishes: sprite box x, y, width, height in painting pixels, then the pivot x, y
+     * where it joins the body and the swing in degrees. Its picture is "<prefix>tail.png", the four
+     * times of day side by side; the keyframes have the tail painted out.
+     */
+    val tail: FloatArray? = null,
 )
 
 /**
@@ -129,19 +135,19 @@ object Keyframes {
         steam = null,
     )
 
-    /** Neon city balcony with its big painted moon. */
+    /** Neon city balcony at night: lantern, waterfall, the cat on the railing (its tail swishes). */
     val NEON = SceneDef(
-        id = NEON_ID, prefix = "neon_", skyRows = 640f, lightsX0 = 0f, lightsY0 = 3f,
-        falls = listOf(r(700f, 725f, 800f, 925f)),
-        lanterns = listOf(f(237f, 375f, 95f), f(81f, 925f, 60f)),
+        id = NEON_ID, prefix = "neon_", skyRows = 640f, lightsX0 = 0f, lightsY0 = 0f,
+        falls = listOf(r(698f, 722f, 800f, 915f)),
+        lanterns = listOf(f(238f, 372f, 95f), f(84f, 922f, 60f)),
         water = emptyList(), reflect = null,
         fireflies = r(250f, 950f, 700f, 1150f),
-        arcCx = 620f, arcW = 280f, arcHorizon = 400f, arcH = 340f, moonR = 92f,
+        arcCx = 620f, arcW = 290f, arcHorizon = 420f, arcH = 360f, moonR = 80f,
         hasDragon = false, frontClouds = false, farMask = false, frontY0 = 0f, frontSpan = 0f,
         fogBands = f(700f, 880f),
         flowers = f(150f, 1000f, 300f, 1100f, 100f, 200f, 300f, 250f),
-        steam = null,
-        fixedMoon = f(738f, 238f, 92f),
+        steam = f(664f, 1088f),
+        tail = f(262f, 896f, 54f, 40f, 309f, 927f, 14f),
     )
 
     /** Pirate dock at sunset: the ship, the island fort, the parrot. */

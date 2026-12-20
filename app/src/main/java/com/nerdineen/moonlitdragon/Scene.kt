@@ -270,6 +270,7 @@ class Scene(private val ctx: Context) {
         if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPaintingOverlays(c, env.kfTo, env.kfMix)
 
         def.fixedMoon?.let { drawFixedMoon(c, it) }
+        drawTail(c)
         drawSky(c)
         seasonFx.drawHaze(c, env, vis)
         drawFrontClouds(c)
@@ -763,6 +764,58 @@ class Scene(private val ctx: Context) {
         c.restore()
     }
 
+    // A tail that swishes (the neon cat): the four time-of-day cut-outs, bent with a mesh.
+    private var tailFor = -1
+    private var tailBmps: List<Bitmap>? = null
+    private val tailPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val tailVerts = FloatArray((TAIL_MX + 1) * (TAIL_MY + 1) * 2)
+
+    private fun tailSprites(): List<Bitmap>? {
+        if (tailFor != def.id) {
+            tailFor = def.id
+            tailBmps = try {
+                val strip = loadAsset("${def.prefix}tail.png")
+                val w = strip.width / 4
+                List(4) { Bitmap.createBitmap(strip, it * w, 0, w, strip.height) }
+            } catch (e: Throwable) {
+                null
+            }
+        }
+        return tailBmps
+    }
+
+    private fun drawTail(c: Canvas) {
+        val tl = def.tail ?: return
+        val bmps = tailSprites() ?: return
+        val x0 = tl[0]; val y0 = tl[1]; val w = tl[2]; val h = tl[3]
+        val px = tl[4]; val py = tl[5]; val amp = tl[6]
+        // A lazy sway, and every few seconds a quick flick of the tip.
+        var deg = amp * (0.6f * sin(t * 1.2f) + 0.4f * sin(t * 2.7f + 1.3f))
+        val ph = t % 6.5f
+        if (ph < 0.9f) deg += amp * 1.2f * sin(ph / 0.9f * 6.2832f)
+        val reach = max(1f, px - x0)
+        var i = 0
+        for (gy in 0..TAIL_MY) for (gx in 0..TAIL_MX) {
+            val x = x0 + w * gx / TAIL_MX
+            val y = y0 + h * gy / TAIL_MY
+            // The root stays on the body; the further along the tail, the more it bends.
+            val f = ((px - x) / reach).coerceIn(0f, 1f)
+            val a = Math.toRadians((deg * f.pow(1.4f)).toDouble())
+            val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+            tailVerts[i++] = px + (x - px) * ca - (y - py) * sa
+            tailVerts[i++] = py + (x - px) * sa + (y - py) * ca
+        }
+        c.save()
+        c.concat(toWorld[env.dominant])
+        tailPaint.alpha = 255
+        c.drawBitmapMesh(bmps[env.kfFrom], TAIL_MX, TAIL_MY, tailVerts, 0, null, 0, tailPaint)
+        if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) {
+            tailPaint.alpha = (255 * env.kfMix).toInt()
+            c.drawBitmapMesh(bmps[env.kfTo], TAIL_MX, TAIL_MY, tailVerts, 0, null, 0, tailPaint)
+        }
+        c.restore()
+    }
+
     // ------------------------------------------------------------ environment
 
     private fun applyEnv() {
@@ -964,8 +1017,6 @@ class Scene(private val ctx: Context) {
         c.save()
         c.concat(toWorld[env.dominant])
         val path = phasePath(m[0], m[1], m[2] + 1.5f)
-        // Towers stand in front of the right edge of the neon moon; keep the shadow off them.
-        c.clipRect(0f, 0f, 775f, 322f)
         fixedShade.alpha = (225 * (0.55f + 0.45f * (1f - env.dayness))).toInt()
         c.drawPath(path, fixedShade)
         c.restore()
@@ -1239,5 +1290,7 @@ class Scene(private val ctx: Context) {
         // The path the sun and moon take across the sky, in painting pixels.
         const val MOON_SPRITE_R = 138.5f
         const val CLOUD_W = 360f
+        private const val TAIL_MX = 8
+        private const val TAIL_MY = 4
     }
 }

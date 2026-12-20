@@ -15,9 +15,9 @@ for name, C in CFG.items():
     glow = w * np.clip((lum - 195) / 35, 0, 1) * np.clip((r - b - 70) / 40, 0, 1)
     if name == 'neon': glow = np.maximum(glow, w * np.clip((lum - 150) / 50, 0, 1))
     glow = cv2.GaussianBlur(glow, (0, 0), 1.0)
-    if name == 'neon':
-        yy, xx = np.mgrid[0:glow.shape[0], 0:glow.shape[1]]
-        glow[(xx - 738) ** 2 + (yy - 238) ** 2 <= 110 ** 2] = 0
+    yy, xx = np.mgrid[0:glow.shape[0], 0:glow.shape[1]]
+    for cx, cy, rr in C.get('keep_discs', []):
+        glow[(xx - cx) ** 2 + (yy - cy) ** 2 <= (rr * 1.2) ** 2] = 0
     print(name, 'glow coverage', round(float((glow > 0.2).mean()), 4))
     ys, xs = np.where(glow > 0.03)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
