@@ -70,11 +70,11 @@ data class Env(
         const val FAST_DAY = 5
         private const val FAST_DAY_MS = 120_000L
 
-        fun compute(ctx: Context, nowMs: Long = System.currentTimeMillis()): Env {
+        fun compute(ctx: Context, nowMs: Long = System.currentTimeMillis(), timeOverride: Int? = null): Env {
             val prefs = WeatherRepo.prefs(ctx)
             val w = WeatherRepo.cached(ctx)
             val overrideSky = prefs.getInt("override_sky", -1)
-            val overrideTime = prefs.getInt("override_time", 0)
+            val overrideTime = timeOverride ?: prefs.getInt("override_time", 0)
             val overrideWind = prefs.getInt("override_wind", 0)
 
             var sky = w?.sky ?: Sky.CLEAR

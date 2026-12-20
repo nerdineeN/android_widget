@@ -9,6 +9,10 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.view.MotionEvent
+import kotlin.math.abs
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
@@ -40,8 +44,16 @@ class SettingsActivity : Activity() {
     private lateinit var tempButton: Button
     private lateinit var seasonButton: Button
     private lateinit var batteryButton: Button
-    private lateinit var homeSceneButton: Button
-    private lateinit var lockSceneButton: Button
+    private lateinit var preview: GalleryView
+    private lateinit var sceneTitle: TextView
+    private lateinit var sceneBadges: TextView
+    private lateinit var activeHint: TextView
+    private lateinit var turnOnButton: Button
+    private val timeChips = mutableListOf<TextView>()
+    private val thumbs = HashMap<Int, LinearLayout>()
+    /** The scene shown in the big preview. */
+    private var selected = 0
+    private var previewTime = 0
 
     private val gold = 0xFFE9C46A.toInt()
     /** Scene ids in the order the button steps through them, with their names. */
@@ -61,25 +73,94 @@ class SettingsActivity : Activity() {
             setPadding(dp(24), dp(48), dp(24), dp(32))
         }
         root.addView(text("Moonlit Dragon", 30f, gold, bold = true))
-        root.addView(text("Your paintings, alive: tonight's real moon, your sky's weather and the light of the day. Pick a scene below.", 15f, 0xFFE8E0FF.toInt()).apply {
-            setPadding(0, dp(6), 0, dp(18))
+        root.addView(text("Swipe through your scenes, try a time of day, then choose where each one goes.", 14f, 0xFFE8E0FF.toInt()).apply {
+            setPadding(0, dp(4), 0, dp(14))
         })
 
-        status = text("", 15f, Color.WHITE).apply {
+        // ---- the gallery: a big live preview you can swipe ----
+        val dm = resources.displayMetrics
+        val previewH = (dm.heightPixels * 0.56f).roundToInt()
+        preview = GalleryView(this)
+        val frame = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, previewH)
+            background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(22).toFloat(); setStroke(dp(2), gold) }
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        frame.addView(preview, android.widget.FrameLayout.LayoutParams(-1, -1))
+        sceneTitle = text("", 22f, gold, bold = true).apply {
+            setShadowLayer(8f, 0f, 2f, Color.BLACK)
+            gravity = Gravity.CENTER
+        }
+        sceneBadges = text("", 13f, Color.WHITE).apply {
+            setShadowLayer(6f, 0f, 1f, Color.BLACK)
+            gravity = Gravity.CENTER
+        }
+        val caption = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(28), dp(12), dp(12))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xCC000000.toInt(), 0x00000000),
+            )
+            addView(sceneTitle); addView(sceneBadges)
+        }
+        frame.addView(caption, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        frame.addView(arrow("‹") { step(-1) }, android.widget.FrameLayout.LayoutParams(dp(44), dp(72), Gravity.START or Gravity.CENTER_VERTICAL))
+        frame.addView(arrow("›") { step(1) }, android.widget.FrameLayout.LayoutParams(dp(44), dp(72), Gravity.END or Gravity.CENTER_VERTICAL))
+        frame.addView(text("⤢", 20f, gold, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(18).toFloat() }
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, PreviewActivity::class.java)
+                    .putExtra("show", selected).putExtra("showTime", previewTime))
+            }
+        }, android.widget.FrameLayout.LayoutParams(dp(36), dp(36), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(10), dp(10), 0) })
+        root.addView(frame)
+
+        // time of day, just for this preview
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        for ((label, t) in listOf("Now" to 0, "Sunrise" to 2, "Day" to 1, "Sunset" to 3, "Night" to 4, "Fast" to 5)) {
+            val chip = chip(label) { previewTime = t; preview.scene.previewTime = t; refreshGallery() }
+            chip.tag = t
+            timeChips += chip
+            chips.addView(chip, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
+        }
+        root.addView(chips)
+
+        // where to put it
+        val setRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        setRow.addView(button("Home screen") { assign(home = true, lock = false) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12); marginEnd = dp(6) })
+        setRow.addView(button("Lock screen") { assign(home = false, lock = true) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12); marginEnd = dp(6) })
+        setRow.addView(button("Both") { assign(home = true, lock = true) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12) })
+        root.addView(text("Use this scene on", 13f, 0xFFCFC6EE.toInt()).apply { setPadding(dp(4), dp(16), 0, 0) })
+        root.addView(setRow)
+        activeHint = text("", 13f, 0xFFFFD98A.toInt()).apply { setPadding(dp(4), dp(8), dp(4), 0) }
+        root.addView(activeHint)
+        root.addView(button("Turn on Moonlit wallpaper") { setWallpaper() }.also { turnOnButton = it })
+
+        // every scene as a little card
+        root.addView(text("All scenes", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(6)) })
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, dp(8), 0) }
+        for (id in SCENE_ORDER) {
+            val card = thumbCard(id)
+            thumbs[id] = card
+            strip.addView(card)
+        }
+        root.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(strip)
+        })
+
+        status = text("", 14f, Color.WHITE).apply {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable().apply {
                 setColor(0xCC1B1638.toInt()); cornerRadius = dp(14).toFloat(); setStroke(dp(1), 0x66E9C46A)
             }
             setLineSpacing(0f, 1.25f)
         }
+        root.addView(text("Sky and weather", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(6)) })
         root.addView(status)
-
-        homeSceneButton = button("") { cycleScene("scene_home") }
-        lockSceneButton = button("") { cycleScene("scene_lock") }
-        root.addView(homeSceneButton)
-        root.addView(lockSceneButton)
-        root.addView(button("Set as my wallpaper") { setWallpaper() })
-        root.addView(button("Watch it here") { startActivity(Intent(this, PreviewActivity::class.java)) })
         locationButton = button("Use my location for weather") { askLocation() }
         root.addView(locationButton)
         root.addView(button("Refresh weather now") {
@@ -87,8 +168,8 @@ class SettingsActivity : Activity() {
             WeatherRepo.refreshAsync(this, force = true) { refreshStatus() }
         })
 
-        root.addView(text("Preview the looks", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(4)) })
-        root.addView(text("Tap a button to step through the choices, then look at your home screen. Fast day plays a whole day, sunrise to night, in 2 minutes. Set them all back to Live to follow the real sky.", 13f, 0xFFCFC6EE.toInt()))
+        root.addView(text("Try the weather on your wallpaper", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(4)) })
+        root.addView(text("These change the real wallpaper (and the preview above) so you can test looks. Set them back to Live to follow the real sky.", 13f, 0xFFCFC6EE.toInt()))
         weatherButton = button("") { cycleWeather() }
         timeButton = button("") { cycleTime() }
         windButton = button("") { cycleWind() }
@@ -105,7 +186,7 @@ class SettingsActivity : Activity() {
         batteryButton = button("") { cycle("battery_mode", BATTERY_CHOICES.size) }
         root.addView(batteryButton)
 
-        root.addView(text("Tip: tap an empty spot on your home screen and the dragon flies there.", 13f, 0xFFCFC6EE.toInt()).apply {
+        root.addView(text("Tip: on the castle, tap an empty spot on your home screen and the dragon flies there.", 13f, 0xFFCFC6EE.toInt()).apply {
             setPadding(0, dp(20), 0, 0)
         })
 
@@ -116,8 +197,12 @@ class SettingsActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
     }
 
+    private var firstResume = true
+
     override fun onResume() {
         super.onResume()
+        if (firstResume) { firstResume = false; select(homeScene()) }
+        preview.resume()
         refreshStatus()
         if (WeatherRepo.hasLocationPermission(this)) updateLocation()
         else WeatherRepo.refreshAsync(this, force = false) { refreshStatus() }
@@ -157,9 +242,7 @@ class SettingsActivity : Activity() {
         windButton.text = "Wind: " + Env.WIND_CHOICES[ow.coerceIn(0, Env.WIND_CHOICES.lastIndex)]
         timeButton.text = "Time of day: " + Env.TIME_CHOICES[ot.coerceIn(0, Env.TIME_CHOICES.lastIndex)]
         tempButton.text = "Temperature: " + Env.TEMP_CHOICES[oT.coerceIn(0, Env.TEMP_CHOICES.lastIndex)]
-        val old = prefs.getInt("scene", 0)
-        homeSceneButton.text = "Home screen: " + (SCENE_NAMES[prefs.getInt("scene_home", old)] ?: SCENE_NAMES[0])
-        lockSceneButton.text = "Lock screen: " + (SCENE_NAMES[prefs.getInt("scene_lock", old)] ?: SCENE_NAMES[0])
+        refreshGallery()
         batteryButton.text = "Motion: " + BATTERY_CHOICES[prefs.getInt("battery_mode", 0).coerceIn(0, BATTERY_CHOICES.lastIndex)]
         seasonButton.text = "Season: " + Env.SEASON_CHOICES[oS.coerceIn(0, Env.SEASON_CHOICES.lastIndex)]
     }
@@ -184,12 +267,108 @@ class SettingsActivity : Activity() {
         refreshStatus()
     }
 
-    private fun cycleScene(key: String) {
-        val p = WeatherRepo.prefs(this)
-        val cur = p.getInt(key, p.getInt("scene", 0))
-        val i = SCENE_ORDER.indexOf(cur)
-        p.edit().putInt(key, SCENE_ORDER[(i + 1) % SCENE_ORDER.size]).apply()
-        refreshStatus()
+    private fun homeScene() = WeatherRepo.prefs(this).let { it.getInt("scene_home", it.getInt("scene", 0)) }
+    private fun lockScene() = WeatherRepo.prefs(this).let { it.getInt("scene_lock", it.getInt("scene", 0)) }
+
+    private fun select(id: Int) {
+        selected = id
+        preview.scene.forceScene = id
+        refreshGallery()
+        thumbs[id]?.let { card -> (card.parent?.parent as? android.widget.HorizontalScrollView)?.smoothScrollTo((card.left - dp(40)).coerceAtLeast(0), 0) }
+    }
+
+    fun swipe(d: Int) = step(d)
+
+    private fun step(d: Int) {
+        val i = SCENE_ORDER.indexOf(selected).coerceAtLeast(0)
+        select(SCENE_ORDER[(i + d + SCENE_ORDER.size) % SCENE_ORDER.size])
+    }
+
+    private fun assign(home: Boolean, lock: Boolean) {
+        val e = WeatherRepo.prefs(this).edit()
+        if (home) e.putInt("scene_home", selected)
+        if (lock) e.putInt("scene_lock", selected)
+        e.apply()
+        val where = if (home && lock) "home and lock screens" else if (home) "home screen" else "lock screen"
+        android.widget.Toast.makeText(this, "${SCENE_NAMES[selected]} is on your $where", android.widget.Toast.LENGTH_SHORT).show()
+        refreshGallery()
+        if (!wallpaperActive()) setWallpaper()
+    }
+
+    private fun wallpaperActive(): Boolean = try {
+        WallpaperManager.getInstance(this).wallpaperInfo?.packageName == packageName
+    } catch (e: Throwable) { false }
+
+    private fun refreshGallery() {
+        if (!::preview.isInitialized) return
+        val h = homeScene(); val l = lockScene()
+        sceneTitle.text = SCENE_NAMES[selected]
+        val on = listOfNotNull(if (h == selected) "Home screen" else null, if (l == selected) "Lock screen" else null)
+        sceneBadges.text = (if (on.isEmpty()) "Not in use" else "On your " + on.joinToString(" and ")) +
+            (if (selected == Keyframes.TAKE_TURNS) "  ·  a new scene every 3 hours" else "")
+        for (c in timeChips) styleChip(c, c.tag == previewTime)
+        for ((id, card) in thumbs) {
+            val sel = id == selected
+            (card.getChildAt(0).background as? GradientDrawable)?.setStroke(dp(if (sel) 3 else 1), if (sel) gold else 0x55E9C46A)
+            val tags = listOfNotNull(if (h == id) "Home" else null, if (l == id) "Lock" else null)
+            (card.getChildAt(2) as TextView).text = if (tags.isEmpty()) " " else tags.joinToString(" · ")
+        }
+        val active = wallpaperActive()
+        turnOnButton.visibility = if (active) View.GONE else View.VISIBLE
+        activeHint.text = if (active) "Home: ${SCENE_NAMES[h]}   ·   Lock: ${SCENE_NAMES[l]}"
+        else "Moonlit isn't your wallpaper yet. Tap below, then choose Home and lock screens."
+    }
+
+    private fun thumbCard(id: Int): LinearLayout {
+        val w = dp(96); val h = dp(160)
+        val img = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { setColor(violet); cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0x55E9C46A) }
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setImageBitmap(thumbFor(id))
+        }
+        val name = text(SCENE_NAMES[id] ?: "", 12f, Color.WHITE).apply { gravity = Gravity.CENTER; maxLines = 2 }
+        val tag = text(" ", 11f, gold, bold = true).apply { gravity = Gravity.CENTER }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, dp(10), 0)
+            addView(img, LinearLayout.LayoutParams(w, h))
+            addView(name, LinearLayout.LayoutParams(w, -2).apply { topMargin = dp(4) })
+            addView(tag, LinearLayout.LayoutParams(w, -2))
+            setOnClickListener { select(id) }
+            img.setOnClickListener { select(id) }
+        }
+    }
+
+    private fun thumbFor(id: Int): android.graphics.Bitmap? {
+        val def = Keyframes.byId(if (id == Keyframes.TAKE_TURNS) Keyframes.turnNow() else id)
+        val file = if (id == Keyframes.TAKE_TURNS) "${def.prefix}kf_night.jpg" else "${def.prefix}kf_sunset.jpg"
+        return try {
+            assets.open(file).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 }) }
+        } catch (e: Throwable) { null }
+    }
+
+    private fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
+        text = label
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        setOnClickListener { onClick() }
+    }
+
+    private fun styleChip(c: TextView, on: Boolean) {
+        c.setTextColor(if (on) violet else gold)
+        c.background = GradientDrawable().apply {
+            setColor(if (on) gold else 0xE62A2254.toInt()); cornerRadius = dp(18).toFloat(); setStroke(dp(1), gold)
+        }
+    }
+
+    private fun arrow(label: String, onClick: () -> Unit) = text(label, 34f, gold, bold = true).apply {
+        gravity = Gravity.CENTER
+        setShadowLayer(8f, 0f, 0f, Color.BLACK)
+        setOnClickListener { onClick() }
     }
 
     private fun cycleWind() {
@@ -197,6 +376,11 @@ class SettingsActivity : Activity() {
         val next = (p.getInt("override_wind", 0) + 1) % Env.WIND_CHOICES.size
         p.edit().putInt("override_wind", next).apply()
         refreshStatus()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        preview.pause()
     }
 
     private fun setWallpaper() {
@@ -288,4 +472,42 @@ class SettingsActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
+}
+
+/** The live preview in the gallery: draws the chosen scene, swipe left or right to change it. */
+class GalleryView(private val activity: SettingsActivity) : View(activity) {
+    val scene = Scene(activity.applicationContext).apply { screen = Keyframes.SCREEN_HOME }
+    private var last = 0L
+    private var running = true
+    private var downX = 0f
+
+    fun pause() { running = false }
+    fun resume() { running = true; last = 0L; invalidate() }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w > 0 && h > 0) scene.setSize(w, h)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        val dt = if (last == 0L || now - last > 500) 0.033f else (now - last) / 1000f
+        last = now
+        try { scene.draw(canvas, dt) } catch (e: Throwable) { canvas.drawColor(0xFF0B0920.toInt()) }
+        if (running) postInvalidateDelayed(33)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; parent?.requestDisallowInterceptTouchEvent(true) }
+            MotionEvent.ACTION_UP -> {
+                val dx = e.x - downX
+                if (abs(dx) > width * 0.15f) activity.swipe(if (dx < 0) 1 else -1)
+                else scene.onTap(e.x, e.y)
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return true
+    }
 }

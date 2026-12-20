@@ -100,6 +100,15 @@ for lname, L in looks.items():
     out = out * (1 - w) + clean.astype(np.float32) * w
     cv2.imwrite(f'/tmp/ns/{name}_{lname}.png', np.clip(out, 0, 255).astype(np.uint8))
 if name == 'neon':
+    # daytime in the neon city: the same painting, a touch lighter and hazier, no new sky
+    for lname, lift, sat in [('morning', 1.12, 0.85), ('midday', 1.2, 0.78)]:
+        lab2 = cv2.cvtColor(np.clip(Oc, 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
+        lab2[..., 0] = np.clip(lab2[..., 0] * lift + 8, 0, 255)
+        lab2[..., 1:] = (lab2[..., 1:] - 128) * sat + 128
+        out = cv2.cvtColor(lab2.astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
+        w = warm[..., None]
+        out = out * (1 - w) + clean.astype(np.float32) * w
+        cv2.imwrite(f'/tmp/ns/{name}_{lname}.png', np.clip(out, 0, 255).astype(np.uint8))
     # dusk: the night painting with a purple-pink sky low down
     g = ((30, 24, 70), (110, 50, 120), (230, 110, 140)); sky = grad(*g, hy)
     sky[..., 0] += detail[..., 0] * 0.6; sky[..., 1:] += detail[..., 1:] * 0.35

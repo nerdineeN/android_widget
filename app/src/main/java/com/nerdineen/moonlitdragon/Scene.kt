@@ -70,18 +70,38 @@ class Scene(private val ctx: Context) {
         else -> try { keyguard.isKeyguardLocked } catch (e: Throwable) { false }
     }
 
+    /** In the app's gallery: show this painting whatever the screens are set to. */
+    var forceScene: Int? = null
+        set(v) { field = v; updateEnvironment() }
+
+    /** In the app's gallery: a time of day to show (Env time choices), or null to follow the setting. */
+    var previewTime: Int? = null
+        set(v) { field = v; updateEnvironment() }
+
+    /** The painting showing now. */
+    val sceneId get() = def.id
+
+    private fun resetForScene() {
+            stars.clear()
+            kfGlints = Keyframes.all.map { makeGlints(it) }
+            kfLanterns = makeLanterns()
+            activeClouds.clear(); frontClouds.clear()
+            baseDirty = true
+    }
+
     private fun followSceneChoice() {
+        forceScene?.let { id ->
+            val want = Keyframes.byId(if (id == Keyframes.TAKE_TURNS) turn else id)
+            if (def !== want) { def = want; resetForScene() }
+            return
+        }
         val prefs = WeatherRepo.prefs(ctx)
         val old = prefs.getInt("scene", Keyframes.CASTLE_ID)
         val pick = if (locked()) prefs.getInt("scene_lock", old) else prefs.getInt("scene_home", old)
         val want = Keyframes.byId(if (pick == Keyframes.TAKE_TURNS) turn else pick)
         if (def !== want) {
             def = want
-            stars.clear()
-            kfGlints = Keyframes.all.map { makeGlints(it) }
-            kfLanterns = makeLanterns()
-            activeClouds.clear(); frontClouds.clear()
-            baseDirty = true
+            resetForScene()
         }
     }
 
@@ -207,7 +227,7 @@ class Scene(private val ctx: Context) {
 
     fun updateEnvironment() {
         followSceneChoice()
-        env = Env.compute(ctx)
+        env = Env.compute(ctx, timeOverride = previewTime)
         applyEnv()
     }
 

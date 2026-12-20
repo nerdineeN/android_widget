@@ -38,7 +38,10 @@ class PreviewActivity : Activity() {
             return
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContentView(SceneView(this))
+        val sv = SceneView(this)
+        if (e != null && e.containsKey("show")) sv.scene.forceScene = e.getInt("show")
+        if (e != null && e.containsKey("showTime")) sv.scene.previewTime = e.getInt("showTime")
+        setContentView(sv)
     }
 
     /**
@@ -67,7 +70,7 @@ class PreviewActivity : Activity() {
 }
 
 class SceneView(ctx: Context) : View(ctx) {
-    private val scene = Scene(ctx.applicationContext)
+    val scene = Scene(ctx.applicationContext)
     private var last = 0L
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

@@ -21,6 +21,14 @@ shot() {
 adb shell am start -W -n $APP/.SettingsActivity
 sleep 5
 adb exec-out screencap -p > shots/00-app-screen.png
+adb shell input swipe 540 1700 540 700 400
+sleep 2
+adb exec-out screencap -p > shots/00b-app-scrolled.png
+adb shell input swipe 900 800 200 800 300
+sleep 1
+adb shell input swipe 540 700 540 1700 400
+sleep 3
+adb exec-out screencap -p > shots/00c-app-swiped.png
 
 shot 01-castle-night      --ei scene 0 --ei time 4 --ei sky 0 --ei wind 1
 shot 02-castle-sunset     --ei scene 0 --ei time 3 --ei sky 0 --ei wind 1
