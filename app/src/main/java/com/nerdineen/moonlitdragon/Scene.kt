@@ -643,7 +643,7 @@ class Scene(private val ctx: Context) {
         val frontCount = when (e.sky) {
             Sky.CLEAR -> 0; Sky.PARTLY -> 2; Sky.CLOUDY, Sky.DRIZZLE, Sky.SNOW -> 3; Sky.FOG, Sky.RAIN -> 4; Sky.STORM -> 4
         }
-        val frontAlpha = if (e.sky == Sky.FOG) 0.38f else 0.5f
+        val frontAlpha = if (e.sky == Sky.FOG) 0.5f else 0.66f
         if (frontClouds.size != frontCount) {
             frontClouds.clear()
             repeat(frontCount) { i ->
@@ -651,7 +651,7 @@ class Scene(private val ctx: Context) {
                 frontClouds.add(
                     Cloud(
                         x = vis.left - 300f + rnd.nextFloat() * (vis.width() + 300f),
-                        y = 300f + (i.toFloat() / max(1, frontCount)) * 650f + rnd.nextFloat() * 90f,
+                        y = 200f + (i.toFloat() / max(1, frontCount)) * 700f + rnd.nextFloat() * 90f,
                         scale = scale, depth = 1.25f + rnd.nextFloat() * 0.4f,
                         kind = rnd.nextInt(clouds.size), alpha = frontAlpha * (0.7f + rnd.nextFloat() * 0.3f),
                     )
