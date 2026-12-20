@@ -801,11 +801,17 @@ class Scene(private val ctx: Context) {
             return r
         }
 
+        // The sky mask, lights and moon are the same for every version, so they are shared.
+        private val shared = HashMap<String, Bitmap>()
+
+        private fun sharedFile(ctx: Context, name: String, sample: Int): Bitmap =
+            shared.getOrPut("$name@$sample") { load(ctx, name, sample) }
+
         private fun build(ctx: Context, kf: Keyframe, sample: Int) = Res(
             bmp = load(ctx, "kf_${kf.name}.jpg", sample),
-            sky = load(ctx, "sky_${kf.name}.png", sample),
-            lights = if (kf.hasLights) load(ctx, "lights_${kf.name}.png", sample) else null,
-            moonMask = if (kf.moon != null) load(ctx, "moon_${kf.name}.png", 1) else null,
+            sky = sharedFile(ctx, "sky.png", sample),
+            lights = if (kf.hasLights) sharedFile(ctx, "lights.png", sample) else null,
+            moonMask = if (kf.moon != null) sharedFile(ctx, "moon.png", 1) else null,
             sample = sample.toFloat(),
         )
 
@@ -818,6 +824,7 @@ class Scene(private val ctx: Context) {
 
         fun trim(keep: Set<Int> = emptySet()) {
             for (k in res.indices) if (k !in keep) res[k] = null
+            if (res.all { it == null }) shared.clear()
         }
 
         fun load(ctx: Context, name: String, sample: Int): Bitmap =
@@ -831,7 +838,7 @@ class Scene(private val ctx: Context) {
     }
 
     companion object {
-        const val WORLD_H = 1866f
+        const val WORLD_H = 1672f
         const val CLOUD_W = 360f
     }
 }
