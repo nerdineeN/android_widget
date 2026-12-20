@@ -71,7 +71,7 @@ object Keyframes {
         reflect = RectF(610f, 1370f, 780f, 1660f),
         fireflies = RectF(130f, 1050f, 550f, 1470f),
         arcCx = 490f, arcW = 330f, arcHorizon = 660f, arcH = 500f, moonR = 118f,
-        hasDragon = true, frontClouds = true, farMask = false, frontY0 = 200f, frontSpan = 700f,
+        hasDragon = true, frontClouds = true, farMask = true, frontY0 = 200f, frontSpan = 700f,
         fogBands = floatArrayOf(700f, 1000f, 1300f, 1580f),
         flowers = floatArrayOf(90f, 1100f, 160f, 1300f, 230f, 1450f, 300f, 1420f, 120f, 1560f, 330f, 1520f, 380f, 1250f, 260f, 1050f),
         steam = null,
@@ -131,7 +131,7 @@ object Keyframes {
 
     /** Neon city balcony with its big painted moon. */
     val NEON = SceneDef(
-        id = NEON_ID, prefix = "neon_", skyRows = 560f, lightsX0 = 0f, lightsY0 = 3f,
+        id = NEON_ID, prefix = "neon_", skyRows = 640f, lightsX0 = 0f, lightsY0 = 3f,
         falls = listOf(r(700f, 725f, 800f, 925f)),
         lanterns = listOf(f(237f, 375f, 95f), f(81f, 925f, 60f)),
         water = emptyList(), reflect = null,

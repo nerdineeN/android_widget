@@ -42,6 +42,13 @@ if C.get('roi'):
     # Hand-traced sky region, then colour rules inside it (used where towers match the sky's colour)
     roi = np.zeros((R, W), np.uint8)
     for poly in C['roi']: cv2.fillPoly(roi, [np.array(poly, np.int32)], 1)
+    if C.get('bottom'):
+        # Melissa's outline: the sky reaches down to her line in every column
+        bot = np.load(C['bottom'])
+        top = np.zeros((R, W), np.uint8)
+        cv2.fillPoly(top, [np.array(C['roof'], np.int32)], 1)
+        left = np.where(yy[:R] < 480, 305, 245)
+        roi = ((yy[:R] < bot[None, :]) & (top == 0) & (xx[:R] >= left)).astype(np.uint8)
     Ob = O[:R].astype(np.int32); bb, gg, rr_ = Ob[..., 0], Ob[..., 1], Ob[..., 2]
     lumn = 0.3 * rr_ + 0.59 * gg + 0.11 * bb
     pink = (rr_ > 140) & (rr_ - gg > 60)
@@ -50,7 +57,9 @@ if C.get('roi'):
     cable |= (yy[:R] < 300) & (rr_ > bb - 5) & (lumn < 70)
     cable = cv2.dilate(cable.astype(np.uint8), np.ones((2, 2), np.uint8)) > 0
     moon = (xx[:R] - 738) ** 2 + (yy[:R] - 238) ** 2 <= 96 ** 2
-    rule = (roi > 0) & ~pink & ~bright & ~cable & ~moon
+    keep = np.zeros((R, W), np.uint8)
+    for cx, cy, ax, ay in C.get('ellipses_fg', []): cv2.ellipse(keep, (cx, cy), (ax, ay), 0, 0, 360, 1, -1)
+    rule = (roi > 0) & ~pink & ~bright & ~cable & ~moon & (keep == 0)
     rule = cv2.morphologyEx(rule.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
     # stars and little lights inside the sky are still sky
     nf, lf, sf, _ = cv2.connectedComponentsWithStats((1 - rule) * roi, 8)
@@ -90,7 +99,10 @@ tri[cv2.erode(b, k3, iterations=2) > 0] = 1
 tri[cv2.erode(1 - b, k3, iterations=2) > 0] = 0
 a = np.clip(estimate_alpha_cf(O[:R, :, ::-1].astype(np.float64) / 255, tri), 0, 1)
 a[a < 0.04] = 0; a[a > 0.96] = 1
-if C.get('roi'):
+if C.get('bottom'):
+    bot = np.load(C['bottom'])
+    a = a * np.clip((bot[None, :] - yy[:R]) / 10.0, 0, 1)
+elif C.get('roi'):
     # the city haze melts into the sky instead of ending on a hard line
     ramp = np.clip((378 - yy[:R]) / 40.0, 0, 1) * np.clip((xx[:R] - 300) / 25.0, 0, 1)
     ramp = np.where((xx[:R] > 640) | (yy[:R] < 300), np.clip((xx[:R] - 300) / 25.0, 0, 1), ramp)
