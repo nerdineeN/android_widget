@@ -37,6 +37,8 @@ class SettingsActivity : Activity() {
     private lateinit var weatherButton: Button
     private lateinit var timeButton: Button
     private lateinit var windButton: Button
+    private lateinit var tempButton: Button
+    private lateinit var seasonButton: Button
 
     private val gold = 0xFFE9C46A.toInt()
     private val violet = 0xFF1B1638.toInt()
@@ -72,13 +74,17 @@ class SettingsActivity : Activity() {
         })
 
         root.addView(text("Preview the looks", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(4)) })
-        root.addView(text("Tap a button to step through the choices, then look at your home screen. Fast day plays a whole day, sunrise to night, in 2 minutes. Set all three back to Live to follow the real sky.", 13f, 0xFFCFC6EE.toInt()))
+        root.addView(text("Tap a button to step through the choices, then look at your home screen. Fast day plays a whole day, sunrise to night, in 2 minutes. Set them all back to Live to follow the real sky.", 13f, 0xFFCFC6EE.toInt()))
         weatherButton = button("") { cycleWeather() }
         timeButton = button("") { cycleTime() }
         windButton = button("") { cycleWind() }
+        tempButton = button("") { cycle("override_temp", Env.TEMP_CHOICES.size) }
+        seasonButton = button("") { cycle("override_season", Env.SEASON_CHOICES.size) }
         root.addView(weatherButton)
         root.addView(windButton)
         root.addView(timeButton)
+        root.addView(tempButton)
+        root.addView(seasonButton)
 
         root.addView(text("Tip: tap an empty spot on your home screen and the dragon flies there.", 13f, 0xFFCFC6EE.toInt()).apply {
             setPadding(0, dp(20), 0, 0)
@@ -120,13 +126,19 @@ class SettingsActivity : Activity() {
         val os = prefs.getInt("override_sky", -1)
         val ot = prefs.getInt("override_time", 0)
         val ow = prefs.getInt("override_wind", 0)
-        if (os >= 0 || ot > 0 || ow > 0) lines += "✨  Preview is on, so the wallpaper isn't following the real sky."
+        val oT = prefs.getInt("override_temp", 0)
+        val oS = prefs.getInt("override_season", 0)
+        val season = if (oS in 1..4) oS - 1 else Env.seasonAt(System.currentTimeMillis(), (WeatherRepo.savedLocation(this)?.first ?: WeatherRepo.DEFAULT_LAT) < 0)
+        lines += "🍂  Season: " + Env.SEASON_CHOICES[season + 1]
+        if (os >= 0 || ot > 0 || ow > 0 || oT > 0 || oS > 0) lines += "✨  Preview is on, so the wallpaper isn't following the real sky."
         status.text = lines.joinToString("\n")
 
         locationButton.visibility = if (hasPerm) View.GONE else View.VISIBLE
         weatherButton.text = "Weather: " + (if (os in Sky.values().indices) Sky.values()[os].label else "Live")
         windButton.text = "Wind: " + Env.WIND_CHOICES[ow.coerceIn(0, Env.WIND_CHOICES.lastIndex)]
         timeButton.text = "Time of day: " + Env.TIME_CHOICES[ot.coerceIn(0, Env.TIME_CHOICES.lastIndex)]
+        tempButton.text = "Temperature: " + Env.TEMP_CHOICES[oT.coerceIn(0, Env.TEMP_CHOICES.lastIndex)]
+        seasonButton.text = "Season: " + Env.SEASON_CHOICES[oS.coerceIn(0, Env.SEASON_CHOICES.lastIndex)]
     }
 
     private fun cycleWeather() {
@@ -140,6 +152,12 @@ class SettingsActivity : Activity() {
         val p = WeatherRepo.prefs(this)
         val next = (p.getInt("override_time", 0) + 1) % Env.TIME_CHOICES.size
         p.edit().putInt("override_time", next).apply()
+        refreshStatus()
+    }
+
+    private fun cycle(key: String, size: Int) {
+        val p = WeatherRepo.prefs(this)
+        p.edit().putInt(key, (p.getInt(key, 0) + 1) % size).apply()
         refreshStatus()
     }
 

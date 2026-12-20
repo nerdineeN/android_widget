@@ -28,7 +28,19 @@ data class Env(
     /** Pink dawn and rosy dusk glow strength, 0..1. */
     val dawn: Float = 0f,
     val dusk: Float = 0f,
+    /** Air temperature in Fahrenheit. */
+    val tempF: Float = 65f,
+    /** 0 spring, 1 summer, 2 autumn, 3 winter. */
+    val season: Int = WINTER,
 ) {
+    /** 0..1: how cold it feels (frost). Winter nights get a touch even when mild. */
+    val cold: Float get() {
+        val c = ((55f - tempF) / 30f).coerceIn(0f, 1f)
+        return if (season == WINTER) maxOf(c, 0.3f * (1f - dayness)) else c
+    }
+    /** 0..1: how hot it is (heat haze). */
+    val hot: Float get() = ((tempF - 85f) / 25f).coerceIn(0f, 1f)
+
     /** How much of painting [k] is showing, 0..1. */
     fun weight(k: Int): Float = (if (kfFrom == k) 1f - kfMix else 0f) + (if (kfTo == k) kfMix else 0f)
     val dominant get() = if (kfMix < 0.5f) kfFrom else kfTo
@@ -40,6 +52,21 @@ data class Env(
         /** Preview choices offered in the app, so you can see each look on demand. */
         val TIME_CHOICES = listOf("Live", "Day", "Sunrise", "Sunset", "Night", "Fast day (whole day in 2 min)")
         val WIND_CHOICES = listOf("Live", "Calm", "Breezy", "Very windy")
+        val TEMP_CHOICES = listOf("Live", "Freezing (25°F)", "Chilly (45°F)", "Mild (68°F)", "Hot (95°F)", "Scorching (110°F)")
+        private val TEMP_VALUES = floatArrayOf(0f, 25f, 45f, 68f, 95f, 110f)
+        val SEASON_CHOICES = listOf("Live", "Spring", "Summer", "Autumn", "Winter")
+        const val SPRING = 0
+        const val SUMMER = 1
+        const val AUTUMN = 2
+        const val WINTER = 3
+
+        /** Season from the month, flipped for the southern half of the world. */
+        fun seasonAt(nowMs: Long, southern: Boolean): Int {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+            val m = cal.get(java.util.Calendar.MONTH)   // 0 = January
+            val north = when (m) { 2, 3, 4 -> SPRING; 5, 6, 7 -> SUMMER; 8, 9, 10 -> AUTUMN; else -> WINTER }
+            return if (southern) (north + 2) % 4 else north
+        }
         const val FAST_DAY = 5
         private const val FAST_DAY_MS = 120_000L
 
@@ -109,6 +136,11 @@ data class Env(
             }
 
             val lat = WeatherRepo.savedLocation(ctx)?.first ?: WeatherRepo.DEFAULT_LAT
+            val overrideTemp = prefs.getInt("override_temp", 0)
+            val overrideSeason = prefs.getInt("override_season", 0)
+            val tempF = if (overrideTemp in 1..TEMP_VALUES.lastIndex) TEMP_VALUES[overrideTemp]
+            else (w?.tempF ?: 65.0).toFloat()
+            val season = if (overrideSeason in 1..4) overrideSeason - 1 else seasonAt(nowMs, lat < 0)
             return Env(
                 dayness = dayness,
                 twilight = twilight,
@@ -121,6 +153,8 @@ data class Env(
                 sunU = sunU, moonU = moonU, dawn = dawn, dusk = dusk,
                 moon = moon,
                 southern = lat < 0,
+                tempF = tempF,
+                season = season,
             )
         }
 

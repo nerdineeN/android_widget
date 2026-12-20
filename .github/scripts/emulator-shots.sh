@@ -32,6 +32,12 @@ shot 07-night-storm      --ei time 4 --ei sky 7 --ei wind 2
 shot 08-sunset-cloudy    --ei time 3 --ei sky 2 --ei wind 1
 shot 09-morning-fog      --ei time 2 --ei sky 3 --ei wind 1
 shot 10-midday-windy     --ei time 1 --ei sky 1 --ei wind 3
+# temp: 1 freezing, 2 chilly, 3 mild, 4 hot, 5 scorching.  season: 1 spring, 2 summer, 3 autumn, 4 winter
+shot 11-autumn-day          --ei time 1 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 3
+shot 12-spring-day          --ei time 1 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 1
+shot 13-winter-freezing     --ei time 4 --ei sky 0 --ei wind 1 --ei temp 1 --ei season 4
+shot 14-summer-scorching    --ei time 1 --ei sky 0 --ei wind 1 --ei temp 5 --ei season 2
+shot 15-summer-dusk         --ei time 3 --ei sky 0 --ei wind 1 --ei temp 4 --ei season 2
 
 # A whole fast day (2 minutes), one picture every 10 seconds.
 adb shell am start -S -W -n $APP/.PreviewActivity --ei time 5 --ei sky 0 --ei wind 1

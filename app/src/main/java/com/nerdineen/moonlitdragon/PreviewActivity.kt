@@ -26,6 +26,8 @@ class PreviewActivity : Activity() {
                 .putInt("override_sky", e.getInt("sky", -1))
                 .putInt("override_time", e.getInt("time", 0))
                 .putInt("override_wind", e.getInt("wind", 0))
+                .putInt("override_temp", e.getInt("temp", 0))
+                .putInt("override_season", e.getInt("season", 0))
                 .commit()
         }
         val frames = e?.getInt("frames", 0) ?: 0

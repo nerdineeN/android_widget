@@ -38,6 +38,7 @@ class Scene(private val ctx: Context) {
     private val dragon = Dragon(loadAsset("dragon_wing.png"), loadAsset("dragon_body.png"))
     private val clouds = List(4) { makeCloud(Random(it * 31 + 5)) }
     private val fog = makeFog()
+    private val seasonFx = SeasonFx()
 
     private val toWorld = Array(Keyframes.all.size) { Matrix() }
     private val kfGlints = Keyframes.all.map { makeGlints(it) }
@@ -100,7 +101,7 @@ class Scene(private val ctx: Context) {
     private class Glint(val x: Float, val y: Float, val len: Float, val freq: Float, val phase: Float)
 
     private class Firefly(val u: Float, val v: Float, val f1: Float, val f2: Float, val phase: Float)
-    private val fireflies = List(16) { Firefly(rnd.nextFloat(), rnd.nextFloat(), 0.15f + rnd.nextFloat() * 0.3f, 0.2f + rnd.nextFloat() * 0.3f, rnd.nextFloat() * 6.28f) }
+    private val fireflies = List(22) { Firefly(rnd.nextFloat(), rnd.nextFloat(), 0.15f + rnd.nextFloat() * 0.3f, 0.2f + rnd.nextFloat() * 0.3f, rnd.nextFloat() * 6.28f) }
 
     private class Drop(var x: Float, var y: Float, var len: Float, var speed: Float)
     private val drops = ArrayList<Drop>()
@@ -150,6 +151,7 @@ class Scene(private val ctx: Context) {
         }
         // The dragon is about a third of the screen's width.
         dragon.size = (vis.width() * 0.32f) / 600f
+        seasonFx.setSize(w, h)
         particleKey = ""
         resetParticles()
     }
@@ -189,10 +191,12 @@ class Scene(private val ctx: Context) {
         if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPainting(c, env.kfTo, env.kfMix)
 
         drawSky(c)
+        seasonFx.drawHaze(c, env, vis)
         drawFrontClouds(c)
         drawFog(c)
         drawFireflies(c)
         drawPetals(c)
+        seasonFx.drawFront(c, t, env, toWorld[env.dominant])
         dragon.drawSparks(c, sparkPaint, 0.55f + 0.45f * (1f - env.dayness))
         dragon.draw(c)
         drawPrecipitation(c)
@@ -200,15 +204,18 @@ class Scene(private val ctx: Context) {
             flashPaint.alpha = (110 * flash).toInt()
             c.drawRect(vis, flashPaint)
         }
+        seasonFx.drawFrost(c, t, env, vis)
         c.restore()
     }
 
     private fun step(dt: Float) {
         dragon.wind = env.windKmh
         dragon.update(dt, t, vis)
+        seasonFx.step(dt, t, env, vis)
 
         // Wisteria petals and leaves blow across when it is windy.
-        val wantPetals = if (env.sky == Sky.SNOW) 0 else ((env.windKmh - 14f) / 45f * 45f).toInt().coerceIn(0, 45)
+        val springDrift = if (env.season == Env.SPRING && !env.rainy) 8 else 0
+        val wantPetals = if (env.sky == Sky.SNOW) 0 else (((env.windKmh - 14f) / 45f * 45f).toInt().coerceIn(0, 45) + springDrift).coerceAtMost(45)
         while (petals.size < wantPetals) petals.add(newPetal(fromEdge = petals.isNotEmpty()))
         while (petals.size > wantPetals) petals.removeAt(petals.size - 1)
         // Gusts come and go for everyone; each petal also has its own weight, flutter and
@@ -485,12 +492,17 @@ class Scene(private val ctx: Context) {
     }
 
     private fun drawFireflies(c: Canvas) {
-        val show = env.weight(Env.NIGHT) * (if (env.rainy || env.sky == Sky.SNOW) 0f else 1f)
+        // Summer brings more fireflies, and they come out at dusk as well.
+        val summer = env.season == Env.SUMMER
+        val dusk = if (summer) env.weight(Env.SUNSET) * 0.9f else 0f
+        val show = max(env.weight(Env.NIGHT), dusk) * (if (env.rainy || env.sky == Sky.SNOW) 0f else 1f)
+        val count = if (summer) fireflies.size else 9
         if (show < 0.05f) return
         val area = Keyframes.all[Env.NIGHT].fireflyArea
         c.save()
         c.concat(toWorld[Env.NIGHT])
-        for (f in fireflies) {
+        for ((n, f) in fireflies.withIndex()) {
+            if (n >= count) break
             val bx = area.left + f.u * area.width()
             val by = area.top + f.v * area.height()
             val x = bx + sin(t * f.f1 + f.phase) * 34f + sin(t * f.f2 * 2.3f) * 8f
@@ -591,13 +603,18 @@ class Scene(private val ctx: Context) {
             Sky.FOG -> 0.97f; Sky.SNOW -> 1.03f; else -> 1f
         }
         val cool = if (e.sky == Sky.SNOW) 10f else 0f
-        val cm = ColorMatrix().apply { setSaturation(1f - desat) }
+        // Temperature: cold cools and slightly greys the colours, heat warms them.
+        val cold = e.cold; val hot = e.hot
+        val cm = ColorMatrix().apply { setSaturation(1f - desat - cold * 0.1f) }
+        val rK = bright * (1f - 0.07f * cold + 0.06f * hot)
+        val gK = bright * (1f - 0.01f * cold + 0.02f * hot)
+        val bK = bright * (1f + 0.06f * cold - 0.09f * hot)
         cm.postConcat(
             ColorMatrix(
                 floatArrayOf(
-                    bright, 0f, 0f, 0f, 0f,
-                    0f, bright, 0f, 0f, cool * 0.5f,
-                    0f, 0f, bright, 0f, cool,
+                    rK, 0f, 0f, 0f, 0f,
+                    0f, gK, 0f, 0f, cool * 0.5f,
+                    0f, 0f, bK, 0f, cool,
                     0f, 0f, 0f, 1f, 0f,
                 )
             )
