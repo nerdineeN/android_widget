@@ -114,7 +114,28 @@ class DragonWallpaperService : WallpaperService() {
             return null
         }
 
+        private var lowBattery = false
+
+        /** How long each frame waits: smoother costs more battery. */
+        private fun frameMs(): Long {
+            if (power.isPowerSaveMode || lowBattery) return 100L          // 10 fps
+            return when (WeatherRepo.prefs(applicationContext).getInt("battery_mode", 0)) {
+                1 -> 33L      // Smooth, 30 fps
+                2 -> 100L     // Saver, 10 fps
+                else -> 50L   // Balanced, 20 fps
+            }
+        }
+
+        private fun checkBattery() {
+            try {
+                val bm = getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+                val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                lowBattery = level in 1..20 && !bm.isCharging
+            } catch (e: Throwable) { lowBattery = false }
+        }
+
         private fun maybeRefreshWeather() {
+            checkBattery()
             if (WeatherRepo.isStale(applicationContext)) {
                 WeatherRepo.refreshAsync(applicationContext, force = false) { safely { scene?.updateEnvironment() } }
             }
@@ -174,7 +195,7 @@ class DragonWallpaperService : WallpaperService() {
                 }
             }
 
-            val target = if (power.isPowerSaveMode) 66L else 33L
+            val target = frameMs()
             val spent = SystemClock.elapsedRealtime() - start
             schedule((target - spent).coerceAtLeast(4L))
         }

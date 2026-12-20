@@ -39,8 +39,10 @@ class SettingsActivity : Activity() {
     private lateinit var windButton: Button
     private lateinit var tempButton: Button
     private lateinit var seasonButton: Button
+    private lateinit var batteryButton: Button
 
     private val gold = 0xFFE9C46A.toInt()
+    private val BATTERY_CHOICES = listOf("Balanced (20 fps)", "Smooth (30 fps)", "Battery saver (10 fps)")
     private val violet = 0xFF1B1638.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,6 +87,11 @@ class SettingsActivity : Activity() {
         root.addView(timeButton)
         root.addView(tempButton)
         root.addView(seasonButton)
+
+        root.addView(text("Battery", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(4)) })
+        root.addView(text("Balanced is smooth enough for most eyes and uses far less battery than Smooth. Saver turns on by itself when battery saver is on or you're under 20%.", 13f, 0xFFCFC6EE.toInt()))
+        batteryButton = button("") { cycle("battery_mode", BATTERY_CHOICES.size) }
+        root.addView(batteryButton)
 
         root.addView(text("Tip: tap an empty spot on your home screen and the dragon flies there.", 13f, 0xFFCFC6EE.toInt()).apply {
             setPadding(0, dp(20), 0, 0)
@@ -138,6 +145,7 @@ class SettingsActivity : Activity() {
         windButton.text = "Wind: " + Env.WIND_CHOICES[ow.coerceIn(0, Env.WIND_CHOICES.lastIndex)]
         timeButton.text = "Time of day: " + Env.TIME_CHOICES[ot.coerceIn(0, Env.TIME_CHOICES.lastIndex)]
         tempButton.text = "Temperature: " + Env.TEMP_CHOICES[oT.coerceIn(0, Env.TEMP_CHOICES.lastIndex)]
+        batteryButton.text = "Motion: " + BATTERY_CHOICES[prefs.getInt("battery_mode", 0).coerceIn(0, BATTERY_CHOICES.lastIndex)]
         seasonButton.text = "Season: " + Env.SEASON_CHOICES[oS.coerceIn(0, Env.SEASON_CHOICES.lastIndex)]
     }
 

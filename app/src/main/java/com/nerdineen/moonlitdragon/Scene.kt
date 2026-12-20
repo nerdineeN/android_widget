@@ -155,6 +155,7 @@ class Scene(private val ctx: Context) {
         // The dragon is about a third of the screen's width.
         dragon.size = (vis.width() * 0.32f) / 600f
         seasonFx.setSize(w, h)
+        baseDirty = true
         particleKey = ""
         resetParticles()
     }
@@ -185,13 +186,26 @@ class Scene(private val ctx: Context) {
         }
         step(dt)
 
-        c.drawColor(Color.BLACK)
+        // The painting for this time of day (fading into the next one) changes only every
+        // few seconds, so it is drawn once into a screen-sized picture and reused each frame.
+        val base = baseCache
+        if (base == null || baseDirty) {
+            if (!rebuildBase()) {
+                c.drawColor(Color.BLACK)
+                c.save(); c.scale(worldScale, worldScale)
+                drawPaintingBase(c, env.kfFrom, 1f)
+                if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPaintingBase(c, env.kfTo, env.kfMix)
+                c.restore()
+            }
+        }
+        baseCache?.let { c.drawBitmap(it, 0f, 0f, null) }
         c.save()
         c.scale(worldScale, worldScale)
 
-        // The painting for this time of day, fading into the next one.
-        drawPainting(c, env.kfFrom, 1f)
-        if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPainting(c, env.kfTo, env.kfMix)
+        // Lights, lanterns, waterfalls and water move every frame, on top.
+        val wFrom = env.weight(env.kfFrom)
+        drawPaintingOverlays(c, env.kfFrom, wFrom)
+        if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPaintingOverlays(c, env.kfTo, env.kfMix)
 
         drawSky(c)
         seasonFx.drawHaze(c, env, vis)
@@ -322,20 +336,59 @@ class Scene(private val ctx: Context) {
         return r
     }
 
-    private fun drawPainting(c: Canvas, k: Int, alpha: Float) {
+    private var baseCache: Bitmap? = null
+    private var baseDirty = true
+
+    /** Draws the painting(s) into [baseCache]; false if there is no memory for it. */
+    private fun rebuildBase(): Boolean {
+        baseDirty = false
+        try {
+            var b = baseCache
+            if (b == null || b.width != screenW || b.height != screenH) {
+                b?.recycle()
+                b = Bitmap.createBitmap(screenW, screenH, Bitmap.Config.ARGB_8888)
+                baseCache = b
+            }
+            val bc = Canvas(b!!)
+            bc.drawColor(Color.BLACK)
+            bc.save()
+            bc.scale(worldScale, worldScale)
+            drawPaintingBase(bc, env.kfFrom, 1f)
+            if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPaintingBase(bc, env.kfTo, env.kfMix)
+            bc.restore()
+            return true
+        } catch (e: Throwable) {
+            baseCache?.recycle()
+            baseCache = null
+            return false
+        }
+    }
+
+    private fun drawPaintingBase(c: Canvas, k: Int, alpha: Float) {
         val kf = Keyframes.all[k]
         val r = res(k)
-        val layer = if (alpha < 0.999f) c.saveLayerAlpha(vis, (alpha * 255).toInt()) else -1
         c.save()
         c.concat(toWorld[k])
         rect.set(0f, 0f, kf.w, kf.h)
+        val a = bgPaint.alpha
+        bgPaint.alpha = (alpha * 255).toInt()
         c.drawBitmap(r.bmp, null, rect, bgPaint)
+        bgPaint.alpha = a
+        c.restore()
+    }
 
-
+    /** The moving parts of painting [k], faded by [w] (how much of that painting shows). */
+    private fun drawPaintingOverlays(c: Canvas, k: Int, w: Float) {
+        if (w < 0.01f) return
+        val kf = Keyframes.all[k]
+        val r = res(k)
+        overlayW = w
+        c.save()
+        c.concat(toWorld[k])
         // Windows and lanterns flicker.
         val f = 0.5f + 0.5f * (sin(t * 1.7f) * 0.55f + sin(t * 4.3f + 1f) * 0.3f + sin(t * 9.1f) * 0.15f)
         r.lights?.let {
-            addPaint.alpha = (255 * (0.14f + 0.22f * f) * kf.lit).toInt()
+            addPaint.alpha = (255 * (0.14f + 0.22f * f) * kf.lit * w).toInt()
             rect.set(kf.lightsX0, kf.lightsY0, kf.lightsX0 + it.width * r.sample, kf.lightsY0 + it.height * r.sample)
             c.drawBitmap(it, null, rect, addPaint)
         }
@@ -343,19 +396,20 @@ class Scene(private val ctx: Context) {
             for ((i, l) in kf.lanterns.withIndex()) {
                 val g = 0.75f + 0.25f * sin(t * (3.1f + i) + i * 2f)
                 glowPaint.shader = kfLanterns[k][i]
-                glowPaint.alpha = (255 * g * kf.lit).toInt()
+                glowPaint.alpha = (255 * g * kf.lit * w).toInt()
                 c.drawCircle(l[0], l[1], l[2], glowPaint)
             }
         }
-
         drawWaterfalls(c, kf, k)
         drawWater(c, kf, k)
         c.restore()
-        if (layer >= 0) c.restoreToCount(layer)
+        overlayW = 1f
     }
 
+    private var overlayW = 1f
+
     private fun drawWaterfalls(c: Canvas, kf: Keyframe, k: Int) {
-        streakPaint.alpha = (255 * (0.22f + 0.1f * (1f - env.dayness))).toInt()
+        streakPaint.alpha = (255 * (0.22f + 0.1f * (1f - env.dayness)) * overlayW).toInt()
         for ((fi, r) in kf.falls.withIndex()) {
             c.save()
             c.clipRect(r)
@@ -380,7 +434,7 @@ class Scene(private val ctx: Context) {
             Env.NIGHT -> 0.35f + 0.65f * env.moon.illumination.toFloat()
             Env.SUNSET -> 0.9f
             else -> 0.55f
-        } * (if (env.rainy) 0.5f else 1f) * (if (env.overcast && k != Env.NIGHT) 0.5f else 1f)
+        } * (if (env.rainy) 0.5f else 1f) * (if (env.overcast && k != Env.NIGHT) 0.5f else 1f) * overlayW
         glintPaint.color = kf.glintColor
         for (g in kfGlints[k]) {
             val s = sin(t * g.freq + g.phase)
@@ -395,7 +449,7 @@ class Scene(private val ctx: Context) {
             val x = area.left + r.u * area.width()
             val y = area.top + r.v * area.height()
             val p = r.age / r.max
-            ripplePaint.alpha = (150 * (1f - p)).toInt()
+            ripplePaint.alpha = (150 * (1f - p) * overlayW).toInt()
             val rx = 3f + p * 16f
             rect.set(x - rx, y - rx * 0.3f, x + rx, y + rx * 0.3f)
             c.drawOval(rect, ripplePaint)
@@ -603,6 +657,7 @@ class Scene(private val ctx: Context) {
 
         // Drop paintings that are not showing, so only two are ever in memory.
         Cache.keep(e.kfFrom, e.kfTo)
+        baseDirty = true
 
         // The paintings carry the time of day; bad weather greys and darkens them.
         val desat = when (e.sky) {
