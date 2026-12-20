@@ -130,10 +130,10 @@ class SettingsActivity : Activity() {
 
         // where to put it
         val setRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        setRow.addView(button("Home screen") { assign(home = true, lock = false) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12); marginEnd = dp(6) })
-        setRow.addView(button("Lock screen") { assign(home = false, lock = true) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12); marginEnd = dp(6) })
+        setRow.addView(button("Home") { assign(home = true, lock = false) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12); marginEnd = dp(6) })
+        setRow.addView(button("Lock") { assign(home = false, lock = true) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12); marginEnd = dp(6) })
         setRow.addView(button("Both") { assign(home = true, lock = true) }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { topMargin = dp(12) })
-        root.addView(text("Use this scene on", 13f, 0xFFCFC6EE.toInt()).apply { setPadding(dp(4), dp(16), 0, 0) })
+        root.addView(text("Use this scene on my…", 13f, 0xFFCFC6EE.toInt()).apply { setPadding(dp(4), dp(16), 0, 0) })
         root.addView(setRow)
         activeHint = text("", 13f, 0xFFFFD98A.toInt()).apply { setPadding(dp(4), dp(8), dp(4), 0) }
         root.addView(activeHint)
@@ -353,7 +353,8 @@ class SettingsActivity : Activity() {
     private fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         gravity = Gravity.CENTER
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        maxLines = 1
         typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         setOnClickListener { onClick() }
     }
