@@ -40,10 +40,11 @@ class SettingsActivity : Activity() {
     private lateinit var tempButton: Button
     private lateinit var seasonButton: Button
     private lateinit var batteryButton: Button
-    private lateinit var sceneButton: Button
+    private lateinit var homeSceneButton: Button
+    private lateinit var lockSceneButton: Button
 
     private val gold = 0xFFE9C46A.toInt()
-    private val SCENE_CHOICES = listOf("Moonlit castle (with dragon)", "Western porch", "Take turns (switch every 3 hours)")
+    private val SCENE_CHOICES = listOf("Castle with dragon", "Western porch", "Take turns (every 3 hours)")
     private val BATTERY_CHOICES = listOf("Balanced (20 fps)", "Smooth (30 fps)", "Battery saver (10 fps)")
     private val violet = 0xFF1B1638.toInt()
 
@@ -68,8 +69,10 @@ class SettingsActivity : Activity() {
         }
         root.addView(status)
 
-        sceneButton = button("") { cycle("scene", SCENE_CHOICES.size) }
-        root.addView(sceneButton)
+        homeSceneButton = button("") { cycleScene("scene_home") }
+        lockSceneButton = button("") { cycleScene("scene_lock") }
+        root.addView(homeSceneButton)
+        root.addView(lockSceneButton)
         root.addView(button("Set as my wallpaper") { setWallpaper() })
         root.addView(button("Watch it here") { startActivity(Intent(this, PreviewActivity::class.java)) })
         locationButton = button("Use my location for weather") { askLocation() }
@@ -149,7 +152,9 @@ class SettingsActivity : Activity() {
         windButton.text = "Wind: " + Env.WIND_CHOICES[ow.coerceIn(0, Env.WIND_CHOICES.lastIndex)]
         timeButton.text = "Time of day: " + Env.TIME_CHOICES[ot.coerceIn(0, Env.TIME_CHOICES.lastIndex)]
         tempButton.text = "Temperature: " + Env.TEMP_CHOICES[oT.coerceIn(0, Env.TEMP_CHOICES.lastIndex)]
-        sceneButton.text = "Scene: " + SCENE_CHOICES[prefs.getInt("scene", 0).coerceIn(0, SCENE_CHOICES.lastIndex)]
+        val old = prefs.getInt("scene", 0)
+        homeSceneButton.text = "Home screen: " + SCENE_CHOICES[prefs.getInt("scene_home", old).coerceIn(0, SCENE_CHOICES.lastIndex)]
+        lockSceneButton.text = "Lock screen: " + SCENE_CHOICES[prefs.getInt("scene_lock", old).coerceIn(0, SCENE_CHOICES.lastIndex)]
         batteryButton.text = "Motion: " + BATTERY_CHOICES[prefs.getInt("battery_mode", 0).coerceIn(0, BATTERY_CHOICES.lastIndex)]
         seasonButton.text = "Season: " + Env.SEASON_CHOICES[oS.coerceIn(0, Env.SEASON_CHOICES.lastIndex)]
     }
@@ -171,6 +176,13 @@ class SettingsActivity : Activity() {
     private fun cycle(key: String, size: Int) {
         val p = WeatherRepo.prefs(this)
         p.edit().putInt(key, (p.getInt(key, 0) + 1) % size).apply()
+        refreshStatus()
+    }
+
+    private fun cycleScene(key: String) {
+        val p = WeatherRepo.prefs(this)
+        val cur = p.getInt(key, p.getInt("scene", 0))
+        p.edit().putInt(key, (cur + 1) % SCENE_CHOICES.size).apply()
         refreshStatus()
     }
 

@@ -39,11 +39,44 @@ class DragonWallpaperService : WallpaperService() {
             setTouchEventsEnabled(false)
             makeScene()
             WeatherRepo.prefs(applicationContext).registerOnSharedPreferenceChangeListener(this)
+            try {
+                registerReceiver(lockReceiver, android.content.IntentFilter().apply {
+                    addAction(android.content.Intent.ACTION_USER_PRESENT)
+                    addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                    addAction(android.content.Intent.ACTION_SCREEN_ON)
+                })
+            } catch (e: Throwable) { }
+        }
+
+        /** Locking and unlocking: when the same wallpaper is on both screens, swap scenes. */
+        private val lockReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: android.content.Intent?) {
+                safely { scene?.updateEnvironment() }
+            }
+        }
+
+        /** Home screen, lock screen, or both, as Android tells us (Android 14 and later). */
+        private fun whichScreen(): Int {
+            if (isPreview || android.os.Build.VERSION.SDK_INT < 34) return Keyframes.SCREEN_BOTH
+            val f = try { wallpaperFlags } catch (e: Throwable) { return Keyframes.SCREEN_BOTH }
+            val home = f and WallpaperManager.FLAG_SYSTEM != 0
+            val lock = f and WallpaperManager.FLAG_LOCK != 0
+            return when {
+                home && !lock -> Keyframes.SCREEN_HOME
+                lock && !home -> Keyframes.SCREEN_LOCK
+                else -> Keyframes.SCREEN_BOTH
+            }
+        }
+
+        override fun onWallpaperFlagsChanged(which: Int) {
+            super.onWallpaperFlagsChanged(which)
+            safely { scene?.screen = whichScreen(); scene?.updateEnvironment() }
         }
 
         override fun onDestroy() {
             handler.removeCallbacks(frame)
             WeatherRepo.prefs(applicationContext).unregisterOnSharedPreferenceChangeListener(this)
+            try { unregisterReceiver(lockReceiver) } catch (e: Throwable) { }
             scene = null
             super.onDestroy()
         }
@@ -52,6 +85,8 @@ class DragonWallpaperService : WallpaperService() {
             if (scene != null) return
             try {
                 val s = Scene(applicationContext)
+                s.screen = whichScreen()
+                s.updateEnvironment()
                 s.onMinute = { maybeRefreshWeather() }
                 if (width > 0) s.setSize(width, height)
                 scene = s
@@ -83,7 +118,7 @@ class DragonWallpaperService : WallpaperService() {
             visible = isVisible
             if (isVisible) {
                 makeScene()
-                safely { scene?.onShown(); scene?.updateEnvironment() }
+                safely { scene?.screen = whichScreen(); scene?.onShown(); scene?.updateEnvironment() }
                 maybeRefreshWeather()
                 schedule(0)
             } else {

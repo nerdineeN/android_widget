@@ -30,7 +30,7 @@ class PreviewActivity : Activity() {
                 .putInt("override_season", e.getInt("season", 0))
                 .commit()
         }
-        if (e != null && e.containsKey("scene")) WeatherRepo.prefs(this).edit().putInt("scene", e.getInt("scene", 0)).commit()
+        if (e != null && e.containsKey("scene")) WeatherRepo.prefs(this).edit().putInt("scene_home", e.getInt("scene", 0)).commit()
         val frames = e?.getInt("frames", 0) ?: 0
         if (frames > 0) {
             renderFrames(e!!.getString("name") ?: "loop", frames, e.getInt("fw", 948), e.getInt("fh", 1048), e.getFloat("align", 0.5f))

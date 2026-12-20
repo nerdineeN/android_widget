@@ -10,21 +10,11 @@ class Keyframe(
     val glintColor: Int,
     val hasMoon: Boolean = false,
 ) {
-    private val d get() = Keyframes.def
     val w get() = Keyframes.W
     val h get() = Keyframes.H
-    val skyRows get() = d.skyRows
     val moon: MoonSpot? get() = null
-    val lightsX0 get() = d.lightsX0
-    val lightsY0 get() = d.lightsY0
-    val hasLights get() = true
-    val falls get() = d.falls
-    val lanterns get() = d.lanterns
-    val water get() = d.water
-    val reflect get() = d.reflect
-    val fireflyArea get() = d.fireflies
-    /** Asset file names for this painting in the chosen scene. */
-    val file get() = "${d.prefix}kf_$name.jpg"
+    /** Asset file name for this time of day in painting [d]. */
+    fun file(d: SceneDef) = "${d.prefix}kf_$name.jpg"
 }
 
 class MoonSpot(val cx: Float, val cy: Float, val r: Float, val x0: Float, val y0: Float)
@@ -99,9 +89,12 @@ object Keyframes {
         steam = floatArrayOf(652f, 1112f),
     )
 
-    @Volatile var def: SceneDef = CASTLE
-
     const val TAKE_TURNS = 2
+
+    /** Which screen a wallpaper is showing on. */
+    const val SCREEN_BOTH = 0
+    const val SCREEN_HOME = 1
+    const val SCREEN_LOCK = 2
     /** How long each painting shows when they take turns. */
     const val TURN_MS = 3 * 3600_000L
 

@@ -42,12 +42,12 @@ class Scene(private val ctx: Context) {
 
     private val toWorld = Array(Keyframes.all.size) { Matrix() }
     /** Which painting this scene was built for; when the choice changes, it rebuilds. */
-    private var def = Keyframes.def
+    private var def = Keyframes.CASTLE
     private var kfGlints = Keyframes.all.map { makeGlints(it) }
     private var kfLanterns = makeLanterns()
 
-    private fun makeLanterns() = Keyframes.all.map { kf ->
-        kf.lanterns.map { RadialGradient(it[0], it[1], it[2], 0x70FFC070, 0x00FFC070, Shader.TileMode.CLAMP) }
+    private fun makeLanterns() = Keyframes.all.map { _ ->
+        def.lanterns.map { RadialGradient(it[0], it[1], it[2], 0x70FFC070, 0x00FFC070, Shader.TileMode.CLAMP) }
     }
 
     /** Switches to the painting picked in the app, if it changed. */
@@ -60,15 +60,23 @@ class Scene(private val ctx: Context) {
         followSceneChoice()
     }
 
+    /** Which screen this wallpaper is on; on both, it follows whether the phone is locked. */
+    var screen = Keyframes.SCREEN_HOME
+    private val keyguard by lazy { ctx.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager }
+
+    private fun locked() = when (screen) {
+        Keyframes.SCREEN_LOCK -> true
+        Keyframes.SCREEN_HOME -> false
+        else -> try { keyguard.isKeyguardLocked } catch (e: Throwable) { false }
+    }
+
     private fun followSceneChoice() {
-        val pick = WeatherRepo.prefs(ctx).getInt("scene", Keyframes.CASTLE_ID)
+        val prefs = WeatherRepo.prefs(ctx)
+        val old = prefs.getInt("scene", Keyframes.CASTLE_ID)
+        val pick = if (locked()) prefs.getInt("scene_lock", old) else prefs.getInt("scene_home", old)
         val want = Keyframes.byId(if (pick == Keyframes.TAKE_TURNS) turn else pick)
-        if (want !== Keyframes.def) {
-            Keyframes.def = want
-            Cache.trim()
-        }
-        if (def !== Keyframes.def) {
-            def = Keyframes.def
+        if (def !== want) {
+            def = want
             stars.clear()
             kfGlints = Keyframes.all.map { makeGlints(it) }
             kfLanterns = makeLanterns()
@@ -206,7 +214,6 @@ class Scene(private val ctx: Context) {
     // ------------------------------------------------------------------ frame
 
     fun draw(c: Canvas, dt: Float) {
-        if (def !== Keyframes.def) followSceneChoice()
         t += dt
         envTimer -= dt
         if (envTimer <= 0f) {
@@ -372,7 +379,7 @@ class Scene(private val ctx: Context) {
     // --------------------------------------------------------------- painting
 
     private fun res(k: Int): Res {
-        val r = Cache.get(ctx, k)
+        val r = Cache.get(ctx, def, k)
         if (k == Env.NIGHT && stars.isEmpty()) pickStars(Keyframes.all[k], r)
         return r
     }
@@ -430,11 +437,11 @@ class Scene(private val ctx: Context) {
         val f = 0.5f + 0.5f * (sin(t * 1.7f) * 0.55f + sin(t * 4.3f + 1f) * 0.3f + sin(t * 9.1f) * 0.15f)
         r.lights?.let {
             addPaint.alpha = (255 * (0.14f + 0.22f * f) * kf.lit * w).toInt()
-            rect.set(kf.lightsX0, kf.lightsY0, kf.lightsX0 + it.width * r.sample, kf.lightsY0 + it.height * r.sample)
+            rect.set(def.lightsX0, def.lightsY0, def.lightsX0 + it.width * r.sample, def.lightsY0 + it.height * r.sample)
             c.drawBitmap(it, null, rect, addPaint)
         }
         if (kf.lit > 0.01f) {
-            for ((i, l) in kf.lanterns.withIndex()) {
+            for ((i, l) in def.lanterns.withIndex()) {
                 val g = 0.75f + 0.25f * sin(t * (3.1f + i) + i * 2f)
                 glowPaint.shader = kfLanterns[k][i]
                 glowPaint.alpha = (255 * g * kf.lit * w).toInt()
@@ -451,7 +458,7 @@ class Scene(private val ctx: Context) {
 
     private fun drawWaterfalls(c: Canvas, kf: Keyframe, k: Int) {
         streakPaint.alpha = (255 * (0.22f + 0.1f * (1f - env.dayness)) * overlayW).toInt()
-        for ((fi, r) in kf.falls.withIndex()) {
+        for ((fi, r) in def.falls.withIndex()) {
             c.save()
             c.clipRect(r)
             val n = (r.width() / 7f).toInt().coerceAtLeast(3)
@@ -485,8 +492,8 @@ class Scene(private val ctx: Context) {
             glintPaint.alpha = a
             c.drawLine(g.x - g.len / 2f, g.y, g.x + g.len / 2f, g.y, glintPaint)
         }
-        if (kf.water.isNotEmpty()) for (r in ripples) {
-            val area = kf.water[r.area.coerceIn(0, kf.water.lastIndex)]
+        if (def.water.isNotEmpty()) for (r in ripples) {
+            val area = def.water[r.area.coerceIn(0, def.water.lastIndex)]
             val x = area.left + r.u * area.width()
             val y = area.top + r.v * area.height()
             val p = r.age / r.max
@@ -499,10 +506,10 @@ class Scene(private val ctx: Context) {
 
     private fun makeGlints(kf: Keyframe): List<Glint> {
         val r = Random(kf.name.hashCode())
-        val reflect = kf.reflect
-        if (kf.water.isEmpty() || reflect == null) return emptyList()
+        val reflect = def.reflect
+        if (def.water.isEmpty() || reflect == null) return emptyList()
         return List(36) {
-            val area = if (r.nextFloat() < 0.55f) reflect else kf.water[r.nextInt(kf.water.size)]
+            val area = if (r.nextFloat() < 0.55f) reflect else def.water[r.nextInt(def.water.size)]
             Glint(
                 area.left + r.nextFloat() * area.width(), area.top + r.nextFloat() * area.height(),
                 6f + r.nextFloat() * 14f, 0.6f + r.nextFloat() * 1.6f, r.nextFloat() * 6.28f,
@@ -516,7 +523,7 @@ class Scene(private val ctx: Context) {
         val dom = env.dominant
         val kfDom = Keyframes.all[dom]
         // Bottom of the dominant painting's sky, in world units.
-        pts[0] = 0f; pts[1] = kfDom.skyRows
+        pts[0] = 0f; pts[1] = def.skyRows
         toWorld[dom].mapPoints(pts, 0, pts, 0, 1)
         val bottom = pts[1].coerceAtMost(WORLD_H)
         val layer = c.saveLayer(vis.left, 0f, vis.right, bottom, null)
@@ -620,7 +627,7 @@ class Scene(private val ctx: Context) {
         val show = max(env.weight(Env.NIGHT), dusk) * (if (env.rainy || env.sky == Sky.SNOW) 0f else 1f)
         val count = if (summer) fireflies.size else 9
         if (show < 0.05f) return
-        val area = Keyframes.all[Env.NIGHT].fireflyArea
+        val area = def.fireflies
         c.save()
         c.concat(toWorld[Env.NIGHT])
         for ((n, f) in fireflies.withIndex()) {
@@ -743,7 +750,7 @@ class Scene(private val ctx: Context) {
         val tw = e.twilight
 
         // Drop paintings that are not showing, so only two are ever in memory.
-        Cache.keep(e.kfFrom, e.kfTo)
+        Cache.keep(def, e.kfFrom, e.kfTo)
         baseDirty = true
 
         // The paintings carry the time of day; bad weather greys and darkens them.
@@ -989,7 +996,7 @@ class Scene(private val ctx: Context) {
         while (stars.size < 46 && tries < 3000) {
             tries++
             val x = 100f + r.nextFloat() * (kf.w - 105f)
-            val y = 15f + r.nextFloat() * (kf.skyRows - 60f)
+            val y = 15f + r.nextFloat() * (def.skyRows - 60f)
             val a = Color.alpha(sky.getPixel((x / r0.sample).toInt().coerceIn(0, sky.width - 1), (y / r0.sample).toInt().coerceIn(0, sky.height - 1)))
             if (a < 220) continue
             stars.add(Star(x, y, 1.5f + r.nextFloat() * 3.5f, 0.6f + r.nextFloat() * 1.8f, r.nextFloat() * 6.28f))
@@ -1101,53 +1108,63 @@ class Scene(private val ctx: Context) {
      * lock screen and wallpaper preview do not each load their own.
      */
     object Cache {
-        private val res = arrayOfNulls<Res>(Keyframes.all.size)
+        /** Paintings by (scene id, time of day). */
+        private val res = HashMap<Int, Res>()
         private val wanted = HashMap<Int, Long>()
         private var halfSize = false
 
-        fun get(ctx: Context, k: Int): Res {
-            wanted[k] = SystemClock.elapsedRealtime()
-            res[k]?.let { return it }
+        private fun key(d: SceneDef, k: Int) = d.id * 10 + k
+
+        @Synchronized
+        fun get(ctx: Context, d: SceneDef, k: Int): Res {
+            val key = key(d, k)
+            wanted[key] = SystemClock.elapsedRealtime()
+            res[key]?.let { return it }
             val kf = Keyframes.all[k]
             val r = try {
-                build(ctx, kf, if (halfSize) 2 else 1)
+                build(ctx, d, kf, if (halfSize) 2 else 1)
             } catch (e: OutOfMemoryError) {
                 // Free what we can and try again at half size.
-                trim(keep = setOf(k))
+                trim(keep = setOf(key))
                 halfSize = true
                 System.gc()
-                build(ctx, kf, 2)
+                build(ctx, d, kf, 2)
             }
-            res[k] = r
+            res[key] = r
             return r
         }
 
-        // The sky mask, lights and moon are the same for every version, so they are shared.
+        // The sky mask, lights and masks are the same for every time of day, so they are shared.
         private val shared = HashMap<String, Bitmap>()
 
         private fun sharedFile(ctx: Context, name: String, sample: Int): Bitmap =
             shared.getOrPut("$name@$sample") { load(ctx, name, sample) }
 
-        private fun build(ctx: Context, kf: Keyframe, sample: Int) = Res(
-            bmp = load(ctx, kf.file, sample),
-            sky = sharedFile(ctx, "${Keyframes.def.prefix}sky.png", sample),
-            lights = if (kf.hasLights) sharedFile(ctx, "${Keyframes.def.prefix}lights.png", sample) else null,
-            moonMask = if (kf.moon != null) sharedFile(ctx, "moon.png", 1) else null,
+        private fun build(ctx: Context, d: SceneDef, kf: Keyframe, sample: Int) = Res(
+            bmp = load(ctx, kf.file(d), sample),
+            sky = sharedFile(ctx, "${d.prefix}sky.png", sample),
+            lights = sharedFile(ctx, "${d.prefix}lights.png", sample),
+            moonMask = null,
             sample = sample.toFloat(),
-            far = if (Keyframes.def.farMask) sharedFile(ctx, "${Keyframes.def.prefix}far.png", sample) else null,
+            far = if (d.farMask) sharedFile(ctx, "${d.prefix}far.png", sample) else null,
         )
 
         /** Forget paintings that no scene has asked for in the last few seconds. */
-        fun keep(a: Int, b: Int) {
+        @Synchronized
+        fun keep(d: SceneDef, a: Int, b: Int) {
             val now = SystemClock.elapsedRealtime()
-            wanted[a] = now; wanted[b] = now
-            for (k in res.indices) if (now - (wanted[k] ?: 0L) > 5000L) res[k] = null
+            wanted[key(d, a)] = now; wanted[key(d, b)] = now
+            res.keys.filter { now - (wanted[it] ?: 0L) > 5000L }.forEach { res.remove(it) }
+            // Drop the other painting's masks once none of its pictures are kept.
+            val ids = res.keys.map { it / 10 }.toSet() + d.id
+            val prefixes = ids.map { Keyframes.byId(it).prefix }
+            shared.keys.filter { k -> prefixes.none { p -> if (p.isEmpty()) !k.startsWith("porch_") else k.startsWith(p) } }.forEach { shared.remove(it) }
         }
 
+        @Synchronized
         fun trim(keep: Set<Int> = emptySet()) {
-            for (k in res.indices) if (k !in keep) res[k] = null
-            if (res.all { it == null }) shared.clear()
-            if (keep.isEmpty()) { shared.clear(); wanted.clear() }
+            res.keys.filter { it !in keep }.forEach { res.remove(it) }
+            if (res.isEmpty()) { shared.clear(); wanted.clear() }
         }
 
         fun load(ctx: Context, name: String, sample: Int): Bitmap =
