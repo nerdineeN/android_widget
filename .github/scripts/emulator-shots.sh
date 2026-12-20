@@ -32,6 +32,8 @@ adb exec-out screencap -p > shots/00c-app-swiped.png
 
 shot 01-castle-night      --ei scene 0 --ei time 4 --ei sky 0 --ei wind 1
 shot 02-castle-sunset     --ei scene 0 --ei time 3 --ei sky 0 --ei wind 1
+shot 03-castle-cloudy     --ei scene 0 --ei time 1 --ei sky 2 --ei wind 2
+shot 04-castle-storm      --ei scene 0 --ei time 3 --ei sky 7 --ei wind 2
 # temp: 1 freezing, 2 chilly, 3 mild, 4 hot, 5 scorching.  season: 1 spring, 2 summer, 3 autumn, 4 winter
 shot 20-porch-night       --ei scene 1 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
 shot 21-porch-cloudy      --ei scene 1 --ei time 3 --ei sky 2 --ei wind 1
