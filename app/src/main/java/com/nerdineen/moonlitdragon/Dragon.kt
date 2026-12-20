@@ -183,6 +183,14 @@ class Dragon(private val wingBmp: Bitmap, private val bodyBmp: Bitmap) {
                 ny += sin(t * 3.2f - bx * 0.025f) * 10f * tw * tw
                 nx += cos(t * 3.2f - by * 0.03f) * 3f * tw
             }
+            // On each down-beat the tail swings down a little, pivoting near the hips,
+            // and the tip follows a moment later, like a counterweight.
+            val tb = ((380f - bx) / 380f).coerceIn(0f, 1f)
+            if (tb > 0f) {
+                val beat = flapAmp * (0.5f - 0.5f * cos(flapPhase - tb * 0.9f))
+                ny += beat * 34f * tb * tb
+                nx += beat * 6f * tb
+            }
             if (bx > 470f) ny += nod * ((bx - 470f) / 130f)
             verts[i] = nx
             verts[i + 1] = ny - rise
