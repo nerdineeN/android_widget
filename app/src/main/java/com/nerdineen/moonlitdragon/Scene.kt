@@ -133,6 +133,9 @@ class Scene(private val ctx: Context) {
         applyEnv()
     }
 
+    /** Where the painting sits when the screen is wider than it: 0.5 centred, 0 top. */
+    var alignY = 0.5f
+
     fun setSize(w: Int, h: Int) {
         screenW = w; screenH = h
         worldScale = h / WORLD_H
@@ -140,7 +143,7 @@ class Scene(private val ctx: Context) {
         for ((i, kf) in Keyframes.all.withIndex()) {
             val k = max(w / kf.w, h / kf.h)
             val ox = (w - kf.w * k) / 2f
-            val oy = (h - kf.h * k) / 2f
+            val oy = (h - kf.h * k) * alignY
             toWorld[i].reset()
             toWorld[i].setScale(k / worldScale, k / worldScale)
             toWorld[i].postTranslate(ox / worldScale, oy / worldScale)

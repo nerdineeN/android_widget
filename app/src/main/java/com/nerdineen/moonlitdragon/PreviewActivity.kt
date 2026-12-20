@@ -2,12 +2,15 @@ package com.nerdineen.moonlitdragon
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Shows the wallpaper full screen inside the app, using the same drawing code.
@@ -25,8 +28,35 @@ class PreviewActivity : Activity() {
                 .putInt("override_wind", e.getInt("wind", 0))
                 .commit()
         }
+        val frames = e?.getInt("frames", 0) ?: 0
+        if (frames > 0) {
+            renderFrames(e!!.getString("name") ?: "loop", frames, e.getInt("fw", 948), e.getInt("fh", 1048), e.getFloat("align", 0.5f))
+            setContentView(View(this))
+            return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(SceneView(this))
+    }
+
+    /**
+     * Draws the scene off screen at a steady 30 frames a second and saves each frame,
+     * so a smooth looping video can be made even on a slow emulator.
+     */
+    private fun renderFrames(name: String, frames: Int, fw: Int, fh: Int, align: Float) {
+        Thread {
+            val dir = File(getExternalFilesDir(null), "frames/$name").apply { deleteRecursively(); mkdirs() }
+            val scene = Scene(applicationContext)
+            scene.alignY = align
+            scene.setSize(fw, fh)
+            val bmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            repeat(90) { scene.draw(c, 1f / 30f) }   // let everything settle first
+            for (i in 0 until frames) {
+                scene.draw(c, 1f / 30f)
+                FileOutputStream(File(dir, "f%04d.jpg".format(i))).use { bmp.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+            }
+            File(dir, "done").writeText("ok")
+        }.start()
     }
 }
 
