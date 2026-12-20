@@ -50,6 +50,10 @@ class SceneDef(
     val hasDragon: Boolean,
     /** Soft clouds that drift in front of the land (fine over cliffs, odd under a porch roof). */
     val frontClouds: Boolean,
+    /** For front clouds: a mask of the faraway land they may cross (null = cross everything). */
+    val farMask: Boolean,
+    /** Where the front clouds drift: top y and how far down they spread. */
+    val frontY0: Float, val frontSpan: Float,
     val fogBands: FloatArray,
     /** Where butterflies like to land, x/y pairs. */
     val flowers: FloatArray,
@@ -75,7 +79,7 @@ object Keyframes {
         reflect = RectF(610f, 1370f, 780f, 1660f),
         fireflies = RectF(130f, 1050f, 550f, 1470f),
         arcCx = 490f, arcW = 330f, arcHorizon = 660f, arcH = 500f, moonR = 118f,
-        hasDragon = true, frontClouds = true,
+        hasDragon = true, frontClouds = true, farMask = false, frontY0 = 200f, frontSpan = 700f,
         fogBands = floatArrayOf(700f, 1000f, 1300f, 1580f),
         flowers = floatArrayOf(90f, 1100f, 160f, 1300f, 230f, 1450f, 300f, 1420f, 120f, 1560f, 330f, 1520f, 380f, 1250f, 260f, 1050f),
         steam = null,
@@ -89,7 +93,7 @@ object Keyframes {
         water = emptyList(), reflect = null,
         fireflies = RectF(250f, 790f, 720f, 1000f),
         arcCx = 600f, arcW = 330f, arcHorizon = 610f, arcH = 430f, moonR = 74f,
-        hasDragon = false, frontClouds = false,
+        hasDragon = false, frontClouds = true, farMask = true, frontY0 = 400f, frontSpan = 170f,
         fogBands = floatArrayOf(640f, 770f),
         flowers = floatArrayOf(60f, 1090f, 120f, 1180f, 170f, 1260f, 40f, 1300f, 110f, 1340f, 905f, 1080f, 920f, 1130f, 200f, 1320f),
         steam = floatArrayOf(652f, 1112f),
@@ -97,7 +101,14 @@ object Keyframes {
 
     @Volatile var def: SceneDef = CASTLE
 
+    const val TAKE_TURNS = 2
+    /** How long each painting shows when they take turns. */
+    const val TURN_MS = 3 * 3600_000L
+
     fun byId(id: Int) = if (id == PORCH_ID) PORCH else CASTLE
+
+    /** Which painting's turn it is right now when they take turns. */
+    fun turnNow(nowMs: Long = System.currentTimeMillis()) = ((nowMs / TURN_MS) % 2).toInt()
 
     val all = listOf(
         Keyframe("night", lit = 1f, glintColor = 0xFFFFE2A6.toInt()),

@@ -43,7 +43,7 @@ class SettingsActivity : Activity() {
     private lateinit var sceneButton: Button
 
     private val gold = 0xFFE9C46A.toInt()
-    private val SCENE_CHOICES = listOf("Moonlit castle (with dragon)", "Western porch")
+    private val SCENE_CHOICES = listOf("Moonlit castle (with dragon)", "Western porch", "Take turns (switch every 3 hours)")
     private val BATTERY_CHOICES = listOf("Balanced (20 fps)", "Smooth (30 fps)", "Battery saver (10 fps)")
     private val violet = 0xFF1B1638.toInt()
 

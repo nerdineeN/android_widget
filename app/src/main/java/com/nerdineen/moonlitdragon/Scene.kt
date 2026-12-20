@@ -51,8 +51,18 @@ class Scene(private val ctx: Context) {
     }
 
     /** Switches to the painting picked in the app, if it changed. */
+    /** When the paintings take turns, whose turn it is; only changes while the screen is off. */
+    private var turn = Keyframes.turnNow()
+
+    /** Called when the wallpaper comes into view: a good moment to change paintings unseen. */
+    fun onShown() {
+        turn = Keyframes.turnNow()
+        followSceneChoice()
+    }
+
     private fun followSceneChoice() {
-        val want = Keyframes.byId(WeatherRepo.prefs(ctx).getInt("scene", Keyframes.CASTLE_ID))
+        val pick = WeatherRepo.prefs(ctx).getInt("scene", Keyframes.CASTLE_ID)
+        val want = Keyframes.byId(if (pick == Keyframes.TAKE_TURNS) turn else pick)
         if (want !== Keyframes.def) {
             Keyframes.def = want
             Cache.trim()
@@ -559,11 +569,25 @@ class Scene(private val ctx: Context) {
 
     /** Wisps that pass in front of the castle, unmasked, softer than the sky clouds. */
     private fun drawFrontClouds(c: Canvas) {
+        if (frontClouds.isEmpty()) return
+        val far = if (def.farMask) res(env.dominant).far else null
+        val layer = if (far != null) c.saveLayer(vis.left, 0f, vis.right, WORLD_H, null) else -1
         for (cl in frontClouds) {
             val bmp = clouds[cl.kind]
             rect.set(cl.x, cl.y, cl.x + bmp.width * cl.scale, cl.y + bmp.height * cl.scale * 0.7f)
             cloudPaint.alpha = (255 * cl.alpha).toInt()
             c.drawBitmap(bmp, null, rect, cloudPaint)
+        }
+        if (far != null) {
+            // Keep the clouds over the mountains and town, behind the porch and lantern.
+            val dom = env.dominant
+            c.save()
+            c.concat(toWorld[dom])
+            val sr = res(dom)
+            rect.set(0f, 0f, far.width * sr.sample, far.height * sr.sample)
+            c.drawBitmap(far, null, rect, maskPaint)
+            c.restore()
+            c.restoreToCount(layer)
         }
     }
 
@@ -796,11 +820,11 @@ class Scene(private val ctx: Context) {
         if (frontClouds.size != frontCount) {
             frontClouds.clear()
             repeat(frontCount) { i ->
-                val scale = 1.3f + rnd.nextFloat() * 0.9f
+                val scale = (if (def.farMask) 0.8f else 1.3f) + rnd.nextFloat() * 0.9f
                 frontClouds.add(
                     Cloud(
                         x = vis.left - 300f + rnd.nextFloat() * (vis.width() + 300f),
-                        y = 200f + (i.toFloat() / max(1, frontCount)) * 700f + rnd.nextFloat() * 90f,
+                        y = def.frontY0 + (i.toFloat() / max(1, frontCount)) * def.frontSpan + rnd.nextFloat() * 60f,
                         scale = scale, depth = 1.25f + rnd.nextFloat() * 0.4f,
                         kind = rnd.nextInt(clouds.size), alpha = frontAlpha * (0.7f + rnd.nextFloat() * 0.3f),
                     )
@@ -1066,7 +1090,7 @@ class Scene(private val ctx: Context) {
     }
 
     /** Pictures for one painting. [sample] is 2 when memory was short and they were loaded at half size. */
-    class Res(val bmp: Bitmap, val sky: Bitmap, val lights: Bitmap?, val moonMask: Bitmap?, val sample: Float) {
+    class Res(val bmp: Bitmap, val sky: Bitmap, val lights: Bitmap?, val moonMask: Bitmap?, val sample: Float, val far: Bitmap? = null) {
         var moonShade: Bitmap? = null
         var shadePhase = -1.0
         var shadeSouth = false
@@ -1110,6 +1134,7 @@ class Scene(private val ctx: Context) {
             lights = if (kf.hasLights) sharedFile(ctx, "${Keyframes.def.prefix}lights.png", sample) else null,
             moonMask = if (kf.moon != null) sharedFile(ctx, "moon.png", 1) else null,
             sample = sample.toFloat(),
+            far = if (Keyframes.def.farMask) sharedFile(ctx, "${Keyframes.def.prefix}far.png", sample) else null,
         )
 
         /** Forget paintings that no scene has asked for in the last few seconds. */

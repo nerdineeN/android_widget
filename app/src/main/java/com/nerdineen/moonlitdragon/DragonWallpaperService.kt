@@ -83,7 +83,7 @@ class DragonWallpaperService : WallpaperService() {
             visible = isVisible
             if (isVisible) {
                 makeScene()
-                safely { scene?.updateEnvironment() }
+                safely { scene?.onShown(); scene?.updateEnvironment() }
                 maybeRefreshWeather()
                 schedule(0)
             } else {
