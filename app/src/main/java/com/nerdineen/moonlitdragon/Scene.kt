@@ -769,7 +769,7 @@ class Scene(private val ctx: Context) {
         val half = r * moonSprite.width / (2f * MOON_SPRITE_R)
         rect.set(x - half, y - half, x + half, y + half)
         moonPaint.alpha = (255 * strength).toInt()
-        // The shaded moon: the dark side is mostly see-through, so it melts into the sky.
+        // The shaded moon, its dark side solid black.
         c.drawBitmap(moonShade, null, rect, moonPaint)
     }
 
@@ -799,20 +799,13 @@ class Scene(private val ctx: Context) {
         path.close()
         if (mirror) path.transform(Matrix().apply { setScale(-1f, 1f, cx, cy) })
         c.drawBitmap(mask, 0f, 0f, null)
-        // Fade out the unlit part (a soft terminator), leaving a faint earthshine.
+        // The unlit part is solid black inside the disc, with a soft terminator line.
         val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(222, 0, 0, 0)
-            maskFilter = BlurMaskFilter(4f, BlurMaskFilter.Blur.NORMAL)
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-        }
-        c.drawPath(path, shadow)
-        // A whisper of cool colour on the dark side, like moonlit earthshine.
-        val tintP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(40, 40, 36, 90)
-            maskFilter = BlurMaskFilter(4f, BlurMaskFilter.Blur.NORMAL)
+            color = Color.argb(255, 4, 3, 10)
+            maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL)
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
         }
-        c.drawPath(path, tintP)
+        c.drawPath(path, shadow)
     }
 
 
