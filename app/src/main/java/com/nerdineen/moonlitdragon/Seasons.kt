@@ -85,7 +85,7 @@ class SeasonFx {
         // Autumn leaves: a steady few, more when windy; a handful blow about in any strong wind.
         val wantLeaves = when {
             !calmSky -> 0
-            env.season == Env.AUTUMN -> (10 + env.windKmh / 4f).toInt().coerceAtMost(26)
+            env.season == Env.AUTUMN -> (14 + env.windKmh / 3f).toInt().coerceAtMost(32)
             env.season != Env.WINTER && env.windKmh > 40f -> 4
             else -> 0
         }
@@ -147,14 +147,14 @@ class SeasonFx {
         val x = vis.left - 40f + rnd.nextFloat() * (vis.width() * 0.9f)
         val y = if (anywhere) rnd.nextFloat() * vis.height() else vis.top - 20f - rnd.nextFloat() * 200f
         return Leaf(x, y, rnd.nextFloat() * 6.28f, 1.6f + rnd.nextFloat() * 1.6f, 25f + rnd.nextFloat() * 45f,
-            45f + rnd.nextFloat() * 45f, 7f + rnd.nextFloat() * 6f, leafColors[rnd.nextInt(leafColors.size)], 0f)
+            45f + rnd.nextFloat() * 45f, 11f + rnd.nextFloat() * 7f, leafColors[rnd.nextInt(leafColors.size)], 0f)
     }
 
     /** The heat haze on the horizon, drawn in world units over the painting. */
     fun drawHaze(c: Canvas, env: Env, vis: RectF) {
         val h = env.hot * (0.35f + 0.65f * env.dayness)
         if (h < 0.02f) return
-        hazePaint.shader = LinearGradient(0f, 560f, 0f, 1150f, intArrayOf(0x00FFB060, 0x55FFB060, 0x30FFC890, 0x00FFC890),
+        hazePaint.shader = LinearGradient(0f, 560f, 0f, 1150f, intArrayOf(0x00FF9A40, 0x70FF9A40, 0x40FFB870, 0x00FFB870),
             floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
         hazePaint.alpha = (255 * h).toInt()
         c.drawRect(vis.left, 560f, vis.right, 1150f, hazePaint)
@@ -185,7 +185,7 @@ class SeasonFx {
                 val dir = if (b.vx >= 0f) 1f else -1f
                 c.save()
                 c.translate(b.x, b.y)
-                c.scale(dir, 1f)
+                c.scale(dir * 2.2f, 2.2f)
                 wingPaint.color = b.color
                 val w = 7f * (0.25f + 0.75f * flap)
                 rect.set(-w, -9f, 0f, 0f); c.drawOval(rect, wingPaint)
@@ -205,7 +205,7 @@ class SeasonFx {
         val f = env.cold
         if (f < 0.03f) return
         frost?.let {
-            frostPaint.alpha = (255 * (0.25f + 0.75f * f)).toInt().coerceIn(0, 255)
+            frostPaint.alpha = (255 * (0.2f + 0.8f * f)).toInt().coerceIn(0, 255)
             // Grow in from the edges as it gets colder: scale the picture so less or more shows.
             val grow = 1.18f - 0.18f * f
             val cx = vis.centerX(); val cy = vis.centerY()
@@ -230,9 +230,9 @@ class SeasonFx {
         val r = Random(11)
         // A soft icy rim.
         val rim = Paint(Paint.ANTI_ALIAS_FLAG)
-        val edge = min(w, h) * 0.16f
+        val edge = min(w, h) * 0.13f
         fun band(x0: Float, y0: Float, x1: Float, y1: Float, gx0: Float, gy0: Float, gx1: Float, gy1: Float) {
-            rim.shader = LinearGradient(gx0, gy0, gx1, gy1, 0x88E6F2FF.toInt(), 0x00E6F2FF, Shader.TileMode.CLAMP)
+            rim.shader = LinearGradient(gx0, gy0, gx1, gy1, 0x40E6F2FF, 0x00E6F2FF, Shader.TileMode.CLAMP)
             c.drawRect(x0, y0, x1, y1, rim)
         }
         band(0f, 0f, w.toFloat(), edge, 0f, 0f, 0f, edge)
@@ -240,16 +240,16 @@ class SeasonFx {
         band(0f, 0f, edge, h.toFloat(), 0f, 0f, edge, 0f)
         band(w - edge, 0f, w.toFloat(), h.toFloat(), w.toFloat(), 0f, w - edge, 0f)
         for ((cx, cy) in listOf(0f to 0f, w.toFloat() to 0f, 0f to h.toFloat(), w.toFloat() to h.toFloat())) {
-            rim.shader = RadialGradient(cx, cy, edge * 2.2f, 0x99EEF6FF.toInt(), 0x00EEF6FF, Shader.TileMode.CLAMP)
-            c.drawCircle(cx, cy, edge * 2.2f, rim)
+            rim.shader = RadialGradient(cx, cy, edge * 1.8f, 0x80EEF6FF.toInt(), 0x00EEF6FF, Shader.TileMode.CLAMP)
+            c.drawCircle(cx, cy, edge * 1.8f, rim)
         }
         // Branching ice crystals growing inward from the edges.
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF2F8FF.toInt(); style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
         fun branch(x: Float, y: Float, ang: Float, len: Float, depth: Int) {
             if (depth == 0 || len < 2f) return
             val x2 = x + cos(ang) * len; val y2 = y + sin(ang) * len
-            p.strokeWidth = 0.4f + depth * 0.35f
-            p.alpha = 60 + depth * 30
+            p.strokeWidth = 0.35f + depth * 0.25f
+            p.alpha = 40 + depth * 25
             c.drawLine(x, y, x2, y2, p)
             val n = 2 + r.nextInt(2)
             for (i in 0 until n) {
@@ -258,9 +258,9 @@ class SeasonFx {
                 val side = if (i % 2 == 0) 1f else -1f
                 branch(bx, by, ang + side * (0.6f + r.nextFloat() * 0.5f), len * (0.35f + r.nextFloat() * 0.25f), depth - 1)
             }
-            branch(x2, y2, ang + (r.nextFloat() - 0.5f) * 0.5f, len * 0.6f, depth - 1)
+            branch(x2, y2, ang + (r.nextFloat() - 0.5f) * 0.5f, len * 0.45f, depth - 1)
         }
-        val count = 26
+        val count = 44
         for (i in 0 until count) {
             val side = i % 4
             val u = r.nextFloat()
@@ -272,7 +272,7 @@ class SeasonFx {
             }
             // Corners get the longest fronds.
             val nearCorner = 1f - min(u, 1f - u) * 2f
-            branch(x, y, a + (r.nextFloat() - 0.5f) * 0.8f, edge * (0.5f + 0.9f * nearCorner * nearCorner + r.nextFloat() * 0.3f), 4)
+            branch(x, y, a + (r.nextFloat() - 0.5f) * 0.8f, edge * (0.18f + 0.5f * nearCorner * nearCorner + r.nextFloat() * 0.15f), 3)
         }
         return bmp
     }

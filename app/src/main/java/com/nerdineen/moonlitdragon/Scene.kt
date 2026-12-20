@@ -134,6 +134,9 @@ class Scene(private val ctx: Context) {
         applyEnv()
     }
 
+    /** When set (0..1), the dragon follows a fixed path across the screen instead of roaming. */
+    var dragonPath: Float? = null
+
     /** Where the painting sits when the screen is wider than it: 0.5 centred, 0 top. */
     var alignY = 0.5f
 
@@ -212,6 +215,14 @@ class Scene(private val ctx: Context) {
         dragon.wind = env.windKmh
         dragon.update(dt, t, vis)
         seasonFx.step(dt, t, env, vis)
+        dragonPath?.let { p ->
+            // Scripted flight across the screen, off one side to off the other.
+            val span = vis.width() * 1.8f
+            val x = vis.left - vis.width() * 0.4f + p * span
+            val y = 330f + sin(p * 6.283f * 1.2f) * 70f
+            val vy = cos(p * 6.283f * 1.2f) * 70f * 6.283f * 1.2f / 15f
+            dragon.pin(x, y, span / 15f, vy)
+        }
 
         // Wisteria petals and leaves blow across when it is windy.
         val springDrift = if (env.season == Env.SPRING && !env.rainy) 8 else 0

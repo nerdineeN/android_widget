@@ -35,7 +35,7 @@ data class Env(
 ) {
     /** 0..1: how cold it feels (frost). Winter nights get a touch even when mild. */
     val cold: Float get() {
-        val c = ((55f - tempF) / 30f).coerceIn(0f, 1f)
+        val c = ((45f - tempF) / 25f).coerceIn(0f, 1f)
         return if (season == WINTER) maxOf(c, 0.3f * (1f - dayness)) else c
     }
     /** 0..1: how hot it is (heat haze). */

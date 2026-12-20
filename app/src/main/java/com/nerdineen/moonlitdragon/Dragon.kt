@@ -68,6 +68,14 @@ class Dragon(private val wingBmp: Bitmap, private val bodyBmp: Bitmap) {
         }
     }
 
+    /** Puts the dragon exactly here (used to script a path for the cover screen videos). */
+    fun pin(px: Float, py: Float, pvx: Float, pvy: Float) {
+        x = px; y = py; vx = pvx; vy = pvy
+        tx = px + pvx; ty = py + pvy
+        retarget = 99f
+        buildMatrix()
+    }
+
     fun callTo(px: Float, py: Float) {
         tx = px; ty = py
         boost = 2.5f

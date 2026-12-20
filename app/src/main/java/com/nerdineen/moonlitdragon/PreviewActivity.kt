@@ -53,7 +53,10 @@ class PreviewActivity : Activity() {
             val bmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             repeat(90) { scene.draw(c, 1f / 30f) }   // let everything settle first
+            val loopLen = frames - 30   // the last second is blended into the first
             for (i in 0 until frames) {
+                // Off screen at the start and end, so the loop has no jump.
+                scene.dragonPath = (i - 10f) / (loopLen - 20f)
                 scene.draw(c, 1f / 30f)
                 FileOutputStream(File(dir, "f%04d.jpg".format(i))).use { bmp.compress(Bitmap.CompressFormat.JPEG, 94, it) }
             }
