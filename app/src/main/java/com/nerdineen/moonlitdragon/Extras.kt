@@ -205,6 +205,8 @@ class ExtrasFx {
         }
         val a = vis
         val body = 0xFF3A2C22.toInt(); val belly = 0xFF8A6A4A.toInt()
+        c.save()
+        c.scale(1.5f, 1.5f, x, y)
         if (flying) {
             // spread wings, beating
             val span = 30f; val lift = flap * 14f
@@ -245,6 +247,7 @@ class ExtrasFx {
             fill.color = 0xFFC8A060.toInt(); fill.alpha = (255 * a).toInt()
             c.drawCircle(x + turn, y - 28f, 1.4f, fill)
         }
+        c.restore()
     }
 
     // ------------------------------------------------------------ sky lanterns
@@ -263,9 +266,9 @@ class ExtrasFx {
             val x = sx + sin(t * 0.6f + i) * 10f + u * wind * 3f
             val y = yStart - u * (yStart - yEnd)
             val a = (if (u < 0.1f) u / 0.1f else if (u > 0.75f) (1f - u) / 0.25f else 1f) * vis
-            val w = 7f * far; val h = 9f * far
+            val w = 12f * far; val h = 15f * far
             val fl = 0.85f + 0.15f * sin(t * 11f + i * 3f)
-            glow(c, warmGlow, x, y, 26f * far * fl, 0.55f * a)
+            glow(c, warmGlow, x, y, 40f * far * fl, 0.6f * a)
             fill.color = 0xFFFFB45A.toInt(); fill.alpha = (235 * a).toInt()
             path.reset()
             path.moveTo(x - w, y - h); path.lineTo(x + w, y - h)
@@ -283,7 +286,7 @@ class ExtrasFx {
 
     /** A pale spirit drifting through the fog, with a fading tail. */
     fun wisp(c: Canvas, t: Float, vis: Float) {
-        val x = 700f + sin(t * 0.13f) * 200f + sin(t * 0.37f + 1f) * 60f
+        val x = 620f + sin(t * 0.13f) * 170f + sin(t * 0.37f + 1f) * 60f
         val y = 900f + sin(t * 0.21f + 2f) * 110f + sin(t * 0.9f) * 12f
         if (!wispInit) { for (i in wispX.indices) { wispX[i] = x; wispY[i] = y }; wispInit = true }
         for (i in wispX.lastIndex downTo 1) {
