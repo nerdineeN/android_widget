@@ -36,6 +36,11 @@ import kotlin.random.Random
 class Scene(private val ctx: Context) {
     private val rnd = Random(7)
 
+    private val phoenix = Phoenix()
+    private val extras = ExtrasFx()
+    /** Which extras (see [Extras]) are switched on. */
+    private var extrasOn: Set<String> = Extras.ITEMS.map { it.key }.toSet()
+    private fun dragonOn() = def.hasDragon && "dragon" in extrasOn
     private val dragon = Dragon(loadAsset("dragon_wing.png"), loadAsset("dragon_body.png"))
     private val clouds = List(4) { makeCloud(Random(it * 31 + 5)) }
     private val fog = makeFog()
@@ -222,11 +227,12 @@ class Scene(private val ctx: Context) {
     }
 
     fun onTap(sx: Float, sy: Float) {
-        if (!def.hasDragon) return
+        if (!dragonOn()) return
         dragon.callTo(sx / worldScale, sy / worldScale)
     }
 
     fun updateEnvironment() {
+        extrasOn = Extras.enabled(ctx)
         followSceneChoice()
         env = Env.compute(ctx, timeOverride = previewTime)
         applyEnv()
@@ -283,7 +289,8 @@ class Scene(private val ctx: Context) {
         seasonFx.drawFront(c, t, env, toWorld[env.dominant])
         drawSteam(c)
         drawEmbers(c)
-        if (def.hasDragon) {
+        drawFrontExtras(c)
+        if (dragonOn()) {
             dragon.drawSparks(c, sparkPaint, 0.55f + 0.45f * (1f - env.dayness))
             dragon.draw(c)
         }
@@ -297,7 +304,7 @@ class Scene(private val ctx: Context) {
     }
 
     private fun step(dt: Float) {
-        if (def.hasDragon) {
+        if (dragonOn()) {
             dragon.wind = env.windKmh
             dragon.update(dt, t, vis)
         }
@@ -572,6 +579,20 @@ class Scene(private val ctx: Context) {
         }
         drawSun(c)
         drawMoon(c)
+        val dark = ((night - 0.2f) / 0.5f).coerceIn(0f, 1f)
+        if (night > 0.2f && "phoenix" in extrasOn) {
+            // The constellation phoenix crosses the sky now and then on clear-ish nights.
+            val vis = dark * (if (env.overcast) 0.35f else 1f)
+            val top = max(40f, def.arcHorizon - def.arcH * 0.95f)
+            val low = def.arcHorizon - def.arcH * 0.3f
+            phoenix.draw(c, t, 0f, Keyframes.W, top, low, vis, 0.85f, def.id)
+        }
+        if ("shooting" in extrasOn && !env.overcast) extras.shootingStars(c, t, def, dark)
+        if ("koi" in extrasOn && (def.id == Keyframes.NILE_ID || def.id == Keyframes.GREEK_ID)) extras.koi(c, t, def, dark * (if (env.overcast) 0.5f else 1f))
+        if ("bats" in extrasOn && def.id == Keyframes.CASTLE_ID) {
+            val dusk = env.weight(Env.SUNSET) + night * 0.7f
+            extras.bats(c, t, ((dusk - 0.2f) / 0.5f).coerceIn(0f, 1f))
+        }
         c.restore()
 
         if (dayTint.alpha > 0) c.drawRect(vis.left, 0f, vis.right, bottom, dayTint)
@@ -881,6 +902,26 @@ class Scene(private val ctx: Context) {
         c.restore()
     }
 
+    /** Extras that live in front of the painting: the owl, sky lanterns, the wisp. */
+    private fun drawFrontExtras(c: Canvas) {
+        val night = env.weight(Env.NIGHT); val dusk = env.weight(Env.SUNSET)
+        val evening = (night + dusk * 0.8f).coerceIn(0f, 1f)
+        val owlOn = "owl" in extrasOn && def.id == Keyframes.GREEK_ID
+        val lantOn = "lanterns" in extrasOn && (def.id == Keyframes.PIRATE_ID || def.id == Keyframes.NEON_ID)
+        val wispOn = "wisp" in extrasOn && def.id == Keyframes.WASTELAND_ID
+        if (!owlOn && !lantOn && !wispOn) return
+        c.save()
+        c.concat(toWorld[env.dominant])
+        if (owlOn) extras.owl(c, t, ((evening - 0.15f) / 0.5f).coerceIn(0f, 1f))
+        if (lantOn) {
+            val vis = ((evening - 0.15f) / 0.5f).coerceIn(0f, 1f)
+            if (def.id == Keyframes.PIRATE_ID) extras.lanterns(c, t, 380f, 900f, 860f, 260f, vis, env.windKmh)
+            else extras.lanterns(c, t, 300f, 900f, 720f, 140f, vis, env.windKmh)
+        }
+        if (wispOn) extras.wisp(c, t, 0.45f + 0.55f * night)
+        c.restore()
+    }
+
     // A flock of birds crossing the sky now and then, behind the land.
     private val birdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 2.2f; strokeCap = Paint.Cap.ROUND; color = 0xFF1A1420.toInt()
@@ -889,6 +930,7 @@ class Scene(private val ctx: Context) {
 
     private fun drawBirds(c: Canvas, dom: Int) {
         val b = def.birds ?: return
+        if ("birds" !in extrasOn) return
         val night = env.weight(Env.NIGHT)
         if (night > 0.7f) return
         val cycle = 55f

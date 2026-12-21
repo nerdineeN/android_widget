@@ -11,8 +11,8 @@ android {
         applicationId = "com.nerdineen.moonlitdragon"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.28"
+        versionCode = 30
+        versionName = "0.30"
     }
 
     signingConfigs {
