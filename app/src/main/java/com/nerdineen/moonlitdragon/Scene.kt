@@ -809,16 +809,17 @@ class Scene(private val ctx: Context) {
                     val down = r[4].toInt() == 0
                     val len = if (down) y1 - y0 else x1 - x0
                     val u = (t * (if (down) 0.28f else 0.22f) + i * 0.37f) % 1.5f   // > 1: resting
-                    fxAdd.alpha = (255 * glow * (0.10f + 0.06f * sin(t * 2.1f + i))).toInt()
-                    c.drawBitmap(b, null, rect, fxAdd)
+                    // The tubes rest a little dimmer, so the running light stands out.
+                    fxDark.alpha = (255 * 0.42f * glow).toInt()
+                    c.drawBitmap(b, null, rect, fxDark)
                     if (u < 1.15f) {
                         val p = (if (down) y0 else x0) + (u - 0.075f) * len
-                        val half = len * 0.07f
+                        val half = len * (if (down) 0.11f else 0.08f)
                         for (s in 0 until 4) {
                             val h = half * (1f - s * 0.22f)
                             c.save()
                             if (down) c.clipRect(x0, p - h, x1, p + h) else c.clipRect(p - h, y0, p + h, y1)
-                            fxAdd.alpha = (255 * glow * 0.22f).toInt()
+                            fxAdd.alpha = (255 * glow * 0.3f).toInt()
                             c.drawBitmap(b, null, rect, fxAdd)
                             c.restore()
                         }
