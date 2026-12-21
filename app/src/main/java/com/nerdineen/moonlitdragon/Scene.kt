@@ -36,6 +36,7 @@ import kotlin.random.Random
 class Scene(private val ctx: Context) {
     private val rnd = Random(7)
 
+    private val phoenix = Phoenix()
     private val dragon = Dragon(loadAsset("dragon_wing.png"), loadAsset("dragon_body.png"))
     private val clouds = List(4) { makeCloud(Random(it * 31 + 5)) }
     private val fog = makeFog()
@@ -572,6 +573,13 @@ class Scene(private val ctx: Context) {
         }
         drawSun(c)
         drawMoon(c)
+        if (night > 0.2f) {
+            // The constellation phoenix crosses the sky now and then on clear-ish nights.
+            val vis = ((night - 0.2f) / 0.5f).coerceIn(0f, 1f) * (if (env.overcast) 0.35f else 1f)
+            val top = max(40f, def.arcHorizon - def.arcH * 0.95f)
+            val low = def.arcHorizon - def.arcH * 0.3f
+            phoenix.draw(c, t, 0f, Keyframes.W, top, low, vis, 0.85f, def.id)
+        }
         c.restore()
 
         if (dayTint.alpha > 0) c.drawRect(vis.left, 0f, vis.right, bottom, dayTint)
