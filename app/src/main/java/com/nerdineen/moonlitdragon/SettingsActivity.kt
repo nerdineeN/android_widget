@@ -181,6 +181,24 @@ class SettingsActivity : Activity() {
         root.addView(tempButton)
         root.addView(seasonButton)
 
+        root.addView(text("Extras", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(4)) })
+        root.addView(text("Little creatures and lights. Switch off any you don't want; the preview above follows along.", 13f, 0xFFCFC6EE.toInt()))
+        val xp = WeatherRepo.prefs(this)
+        for (item in Extras.ITEMS) {
+            root.addView(android.widget.Switch(this).apply {
+                text = item.label + "\n" + item.where
+                textSize = 15f
+                setTextColor(0xFFEDE6FF.toInt())
+                isChecked = xp.getBoolean(Extras.key(item.key), true)
+                setPadding(0, dp(8), 0, dp(8))
+                thumbTintList = android.content.res.ColorStateList.valueOf(gold)
+                setOnCheckedChangeListener { _, on ->
+                    xp.edit().putBoolean(Extras.key(item.key), on).apply()
+                    try { preview.scene.updateEnvironment() } catch (e: Throwable) {}
+                }
+            })
+        }
+
         root.addView(text("Battery", 18f, gold, bold = true).apply { setPadding(0, dp(22), 0, dp(4)) })
         root.addView(text("Balanced is smooth enough for most eyes and uses far less battery than Smooth. Saver turns on by itself when battery saver is on or you're under 20%.", 13f, 0xFFCFC6EE.toInt()))
         batteryButton = button("") { cycle("battery_mode", BATTERY_CHOICES.size) }
