@@ -1,0 +1,58 @@
+name: Cover screen videos
+
+# Makes looping videos of the scene for the Galaxy Z Flip cover screen, which can't
+# run live wallpapers but can show a short video as its wallpaper.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/scripts/cover-videos.sh", ".github/scripts/make-loop.py", ".github/workflows/cover-videos.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the app
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Tools for making the videos
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg
+          pip install pillow
+      - name: Turn on hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Render the videos in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/cover-videos.sh
+      - name: Put the videos on a release page
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dragon-cover
+          name: Moonlit Dragon cover screen videos
+          body: Looping videos for the Galaxy Z Flip cover screen (FlexWindow). Download one on your phone, then set it in Settings > Cover screen > Wallpaper.
+          files: cover/*
+          prerelease: true
+          make_latest: false

@@ -1,0 +1,69 @@
+name: Emulator screenshots
+
+# Boots an Android emulator, runs the wallpaper's preview in every look and
+# saves screenshots, so changes can be checked without a phone.
+on:
+  push:
+    branches: ["claude/**"]
+    paths-ignore: ["images/**", "README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the app
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Turn on hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Make the screenshots folder
+        run: mkdir -p shots && echo "started" > shots/log.txt
+
+      - name: Run the emulator and take screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/emulator-shots.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-screenshots
+          path: shots/
+
+      - name: Put the screenshots on a release page
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dragon-screens
+          name: Moonlit Dragon emulator screenshots
+          body: Screenshots from the emulator for commit ${{ github.sha }}. These are for checking the look; the app to install is on the "newest build" release.
+          files: shots/*
+          prerelease: true
+          make_latest: false
