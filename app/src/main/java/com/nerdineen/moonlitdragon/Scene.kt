@@ -22,6 +22,7 @@ import android.os.SystemClock
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -271,6 +272,7 @@ class Scene(private val ctx: Context) {
 
         def.fixedMoon?.let { drawFixedMoon(c, it) }
         drawTail(c)
+        drawNeonFx(c)
         drawSky(c)
         seasonFx.drawHaze(c, env, vis)
         drawFrontClouds(c)
@@ -764,6 +766,120 @@ class Scene(private val ctx: Context) {
         c.restore()
     }
 
+    // Moving neon: light chases along signs, flickers, buzzing tubes, a glitchy hologram.
+    private var fxFor = -1
+    private var fxBmps: List<Bitmap?> = emptyList()
+    private val fxAdd = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    private val fxDark = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = android.graphics.PorterDuffColorFilter(Color.BLACK, PorterDuff.Mode.SRC_IN)
+    }
+    private val scanPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+
+    private fun fxSprites(): List<Bitmap?> {
+        if (fxFor != def.id) {
+            fxFor = def.id
+            fxBmps = def.fx.indices.map { i ->
+                try { loadAsset("${def.prefix}fx$i.png") } catch (e: Throwable) { null }
+            }
+        }
+        return fxBmps
+    }
+
+    /** 0..1 that hashes whole steps of [x]: steady within a step, random between steps. */
+    private fun hash(x: Int): Float {
+        var h = x * 374761393 + 668265263
+        h = (h xor (h ushr 13)) * 1274126177
+        return ((h xor (h ushr 16)) and 0xFFFF) / 65535f
+    }
+
+    private fun drawNeonFx(c: Canvas) {
+        if (def.fx.isEmpty()) return
+        val bmps = fxSprites()
+        val lit = Keyframes.all[env.kfFrom].lit * (1f - env.kfMix) + Keyframes.all[env.kfTo].lit * env.kfMix
+        val glow = 0.35f + 0.65f * lit
+        c.save()
+        c.concat(toWorld[env.dominant])
+        for ((i, r) in def.fx.withIndex()) {
+            val b = bmps.getOrNull(i) ?: continue
+            val x0 = r[0]; val y0 = r[1]; val x1 = r[2]; val y1 = r[3]
+            rect.set(x0, y0, x1, y1)
+            when (r[4].toInt()) {
+                0, 2 -> {
+                    // A soft band of light that runs along the sign, then a pause.
+                    val down = r[4].toInt() == 0
+                    val len = if (down) y1 - y0 else x1 - x0
+                    val u = (t * (if (down) 0.28f else 0.22f) + i * 0.37f) % 1.5f   // > 1: resting
+                    fxAdd.alpha = (255 * glow * (0.10f + 0.06f * sin(t * 2.1f + i))).toInt()
+                    c.drawBitmap(b, null, rect, fxAdd)
+                    if (u < 1.15f) {
+                        val p = (if (down) y0 else x0) + (u - 0.075f) * len
+                        val half = len * 0.07f
+                        for (s in 0 until 4) {
+                            val h = half * (1f - s * 0.22f)
+                            c.save()
+                            if (down) c.clipRect(x0, p - h, x1, p + h) else c.clipRect(p - h, y0, p + h, y1)
+                            fxAdd.alpha = (255 * glow * 0.22f).toInt()
+                            c.drawBitmap(b, null, rect, fxAdd)
+                            c.restore()
+                        }
+                    }
+                }
+                1 -> {
+                    // Mostly steady, with a stutter now and then like a failing tube.
+                    val step = (t * 14f).toInt()
+                    val burst = hash(step / 50 + i * 97) < 0.35f && (step % 50) < 9
+                    val off = burst && hash(step + i * 13) < 0.55f
+                    if (off) {
+                        fxDark.alpha = (255 * 0.7f).toInt()
+                        c.drawBitmap(b, null, rect, fxDark)
+                    } else {
+                        fxAdd.alpha = (255 * glow * (0.12f + 0.08f * sin(t * 3.3f + i))).toInt()
+                        c.drawBitmap(b, null, rect, fxAdd)
+                    }
+                }
+                3 -> {
+                    // A buzzing hum, and once in a while a quick dim.
+                    val step = (t * 20f).toInt()
+                    val dip = hash(step / 3 + i * 31) < 0.04f
+                    if (dip) {
+                        fxDark.alpha = (255 * 0.5f).toInt()
+                        c.drawBitmap(b, null, rect, fxDark)
+                    } else {
+                        fxAdd.alpha = (255 * glow * (0.12f + 0.07f * sin(t * 37f + i) * sin(t * 1.3f))).toInt()
+                        c.drawBitmap(b, null, rect, fxAdd)
+                    }
+                }
+                4 -> {
+                    // A scan line sweeps down; now and then the picture jumps sideways.
+                    val step = (t * 12f).toInt()
+                    val glitch = hash(step + 4001) < 0.05f
+                    fxAdd.alpha = (255 * glow * (0.10f + 0.05f * sin(t * 5f))).toInt()
+                    if (glitch) {
+                        val dx = (hash(step + 77) - 0.5f) * 10f
+                        val gy = y0 + hash(step + 5) * (y1 - y0) * 0.8f
+                        c.save()
+                        c.clipRect(x0, gy, x1, gy + (y1 - y0) * 0.2f)
+                        rect.offset(dx, 0f)
+                        fxAdd.alpha = (255 * glow * 0.5f).toInt()
+                        c.drawBitmap(b, null, rect, fxAdd)
+                        rect.offset(-dx, 0f)
+                        c.restore()
+                    } else {
+                        c.drawBitmap(b, null, rect, fxAdd)
+                    }
+                    val sy = y0 + ((t * 0.3f) % 1.3f) * (y1 - y0)
+                    if (sy < y1) {
+                        scanPaint.shader = LinearGradient(0f, sy - 10f, 0f, sy + 2f,
+                            intArrayOf(0x0000E5FF, 0x5500E5FF, 0x0000E5FF), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+                        scanPaint.alpha = (255 * glow).toInt()
+                        c.drawRect(x0 + 4f, sy - 10f, x1 - 4f, sy + 2f, scanPaint)
+                    }
+                }
+            }
+        }
+        c.restore()
+    }
+
     // A tail that swishes (the neon cat): the four time-of-day cut-outs, bent with a mesh.
     private var tailFor = -1
     private var tailBmps: List<Bitmap>? = null
@@ -793,13 +909,15 @@ class Scene(private val ctx: Context) {
         var deg = amp * (0.6f * sin(t * 1.2f) + 0.4f * sin(t * 2.7f + 1.3f))
         val ph = t % 6.5f
         if (ph < 0.9f) deg += amp * 1.2f * sin(ph / 0.9f * 6.2832f)
-        val reach = max(1f, px - x0)
+        // How far the tip is from the root: the furthest corner of the sprite.
+        var reach = 1f
+        for (cx in floatArrayOf(x0, x0 + w)) for (cy in floatArrayOf(y0, y0 + h)) reach = max(reach, hypot(cx - px, cy - py))
         var i = 0
         for (gy in 0..TAIL_MY) for (gx in 0..TAIL_MX) {
             val x = x0 + w * gx / TAIL_MX
             val y = y0 + h * gy / TAIL_MY
             // The root stays on the body; the further along the tail, the more it bends.
-            val f = ((px - x) / reach).coerceIn(0f, 1f)
+            val f = (hypot(x - px, y - py) / reach).coerceIn(0f, 1f)
             val a = Math.toRadians((deg * f.pow(1.4f)).toDouble())
             val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
             tailVerts[i++] = px + (x - px) * ca - (y - py) * sa

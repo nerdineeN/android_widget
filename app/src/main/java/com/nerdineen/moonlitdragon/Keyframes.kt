@@ -57,6 +57,11 @@ class SceneDef(
      * times of day side by side; the keyframes have the tail painted out.
      */
     val tail: FloatArray? = null,
+    /**
+     * Neon signs that move: x0, y0, x1, y1 in painting pixels and a mode (0 light runs down,
+     * 1 flicker, 2 light runs across, 3 buzz, 4 hologram glitch). Region i's tubes are "<prefix>fx<i>.png".
+     */
+    val fx: List<FloatArray> = emptyList(),
 )
 
 /**
@@ -95,6 +100,7 @@ object Keyframes {
         fogBands = floatArrayOf(640f, 770f),
         flowers = floatArrayOf(60f, 1090f, 120f, 1180f, 170f, 1260f, 40f, 1300f, 110f, 1340f, 905f, 1080f, 920f, 1130f, 200f, 1320f),
         steam = floatArrayOf(652f, 1112f),
+        tail = floatArrayOf(546f, 788f, 46f, 134f, 562f, 799f, 7f),   // the horse swishes its tail
     )
 
     const val TAKE_TURNS = 2
@@ -148,6 +154,14 @@ object Keyframes {
         flowers = f(150f, 1000f, 300f, 1100f, 100f, 200f, 300f, 250f),
         steam = f(664f, 1088f),
         tail = f(262f, 896f, 54f, 40f, 309f, 927f, 14f),
+        fx = listOf(
+            f(55f, 375f, 175f, 720f, 0f),     // dragon sign: light runs down the dragon
+            f(848f, 252f, 938f, 302f, 1f),    // tower signs flicker
+            f(240f, 600f, 560f, 690f, 2f),    // bridge lights run across
+            f(745f, 1238f, 772f, 1338f, 3f),  // tubes on the cabinet buzz
+            f(825f, 1290f, 941f, 1352f, 3f),
+            f(748f, 368f, 882f, 578f, 4f),    // hologram: scan line and glitches
+        ),
     )
 
     /** Pirate dock at sunset: the ship, the island fort, the parrot. */

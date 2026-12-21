@@ -35,6 +35,8 @@ shot 02-castle-sunset     --ei scene 0 --ei time 3 --ei sky 0 --ei wind 1
 shot 03-castle-cloudy     --ei scene 0 --ei time 1 --ei sky 2 --ei wind 2
 shot 04-castle-storm      --ei scene 0 --ei time 3 --ei sky 7 --ei wind 2
 # temp: 1 freezing, 2 chilly, 3 mild, 4 hot, 5 scorching.  season: 1 spring, 2 summer, 3 autumn, 4 winter
+shot 20-porch-sunset-calm  --ei scene 1 --ei time 3 --ei sky 0 --ei wind 1
+for i in 1 2 3 4; do sleep 0.6; adb exec-out screencap -p > "shots/22-porch-horse-$i.png"; done
 shot 20-porch-night       --ei scene 1 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
 shot 21-porch-cloudy      --ei scene 1 --ei time 3 --ei sky 2 --ei wind 1
 shot 30-nile-night   --ei scene 3 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
@@ -46,7 +48,7 @@ shot 41-greek-midday  --ei scene 4 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 
 shot 42-greek-sunset  --ei scene 4 --ei time 3 --ei sky 0 --ei wind 1
 shot 43-greek-rain    --ei scene 4 --ei time 2 --ei sky 5 --ei wind 2
 shot 50-neon-night   --ei scene 5 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
-for i in 1 2 3 4; do sleep 0.7; adb exec-out screencap -p > "shots/54-neon-tail-$i.png"; done
+for i in 1 2 3 4 5 6; do sleep 0.5; adb exec-out screencap -p > "shots/54-neon-tail-$i.png"; done
 shot 51-neon-midday  --ei scene 5 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
 shot 52-neon-sunset  --ei scene 5 --ei time 3 --ei sky 0 --ei wind 1
 shot 53-neon-rain    --ei scene 5 --ei time 2 --ei sky 5 --ei wind 2
