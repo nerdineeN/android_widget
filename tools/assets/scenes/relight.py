@@ -111,7 +111,12 @@ if name == 'neon':
         cv2.imwrite(f'/tmp/ns/{name}_{lname}.png', np.clip(out, 0, 255).astype(np.uint8))
     # dusk: the night painting with a purple-pink sky low down
     g = ((30, 24, 70), (110, 50, 120), (230, 110, 140)); sky = grad(*g, hy)
-    sky[..., 0] += detail[..., 0] * 0.6; sky[..., 1:] += detail[..., 1:] * 0.35
+    # only fine detail (the stars): the broad shapes behind the sky are hazy towers, not clouds
+    fine = lab - cv2.GaussianBlur(lab, (0, 0), 2.5)
+    zone = np.zeros((H, W), np.float32); zone[330:, 252:] = 1; zone[:360, :600] = 0
+    zone = cv2.GaussianBlur(zone, (0, 0), 6)
+    sky[..., 0] += detail[..., 0] * 0.6 * (1 - zone) + np.maximum(fine[..., 0], 0) * 0.8 * zone
+    sky[..., 1:] += detail[..., 1:] * 0.35 * (1 - zone[..., None])
     skyb = cv2.cvtColor(np.clip(sky, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
     out = Oc * (1 - a[..., None]) + skyb * a[..., None]
     # Dusk haze: the far, unlit towers take on the sky's colour (air between us and them),

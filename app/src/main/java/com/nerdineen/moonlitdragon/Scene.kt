@@ -271,6 +271,7 @@ class Scene(private val ctx: Context) {
         if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) drawPaintingOverlays(c, env.kfTo, env.kfMix)
 
         def.fixedMoon?.let { drawFixedMoon(c, it) }
+        drawWobble(c)
         drawTail(c)
         drawNeonFx(c)
         drawSky(c)
@@ -281,6 +282,7 @@ class Scene(private val ctx: Context) {
         drawPetals(c)
         seasonFx.drawFront(c, t, env, toWorld[env.dominant])
         drawSteam(c)
+        drawEmbers(c)
         if (def.hasDragon) {
             dragon.drawSparks(c, sparkPaint, 0.55f + 0.45f * (1f - env.dayness))
             dragon.draw(c)
@@ -589,6 +591,8 @@ class Scene(private val ctx: Context) {
             c.drawPath(bolt, boltPaint)
         }
 
+        drawBirds(c, dom)
+
         c.save()
         c.concat(toWorld[dom])
         val sr = res(dom)
@@ -762,6 +766,156 @@ class Scene(private val ctx: Context) {
             steamPaint.alpha = (110 * fade * (0.7f + 0.3f * (1f - env.dayness))).toInt()
             rect.set(x - r, y - r, x + r, y + r)
             c.drawBitmap(steamDot, null, rect, steamPaint)
+        }
+        c.restore()
+    }
+
+    // ---------------------------------------------------- little living details
+
+    // Parts of the painting that sway in place (banners, cloth, boats, the parrot), bent with a mesh.
+    private var wobFor = -1
+    private val wobBmps = HashMap<Int, Bitmap>()
+    private val wobPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val wobVerts = FloatArray((WOB_N + 1) * (WOB_N + 1) * 2)
+
+    private fun wobBitmap(k: Int, i: Int, w: FloatArray): Bitmap? {
+        if (wobFor != def.id) { wobFor = def.id; wobBmps.clear() }
+        val key = k * 100 + i
+        wobBmps[key]?.let { return it }
+        return try {
+            val r = res(k)
+            val s = r.sample
+            val x = (w[0] / s).toInt().coerceIn(0, r.bmp.width - 2)
+            val y = (w[1] / s).toInt().coerceIn(0, r.bmp.height - 2)
+            val ww = ((w[2] - w[0]) / s).toInt().coerceIn(1, r.bmp.width - x)
+            val hh = ((w[3] - w[1]) / s).toInt().coerceIn(1, r.bmp.height - y)
+            Bitmap.createBitmap(r.bmp, x, y, ww, hh).also { wobBmps[key] = it }
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    private fun drawWobble(c: Canvas) {
+        if (def.wobble.isEmpty()) return
+        c.save()
+        c.concat(toWorld[env.dominant])
+        for ((i, w) in def.wobble.withIndex()) {
+            val x0 = w[0]; val y0 = w[1]; val x1 = w[2]; val y1 = w[3]
+            val kind = w[4].toInt(); val amp = w[5]; val sp = w[6]
+            val ph = i * 1.9f
+            // a gust now and then makes things move a little more
+            val gust = 1f + 0.25f * (env.windKmh / 30f).coerceIn(0f, 1f) + 0.35f * max(0f, sin(t * 0.21f + ph))
+            var n = 0
+            for (gy in 0..WOB_N) for (gx in 0..WOB_N) {
+                val u = gx.toFloat() / WOB_N; val v = gy.toFloat() / WOB_N
+                var x = x0 + (x1 - x0) * u
+                var y = y0 + (y1 - y0) * v
+                // the rim stays put so nothing tears away from the painting around it
+                val edge = (min(min(u, 1f - u), min(v, 1f - v)) * 4f).coerceIn(0f, 1f)
+                when (kind) {
+                    0 -> {
+                        val f = v.pow(1.3f)
+                        x += amp * gust * f * sin(t * sp + v * 3.2f + u * 1.5f + ph)
+                        y += amp * 0.3f * gust * f * sin(t * sp * 1.3f + u * 4f + ph)
+                    }
+                    1 -> {
+                        val px = w[7]; val py = w[8]
+                        var deg = amp * (0.7f * sin(t * sp + ph) + 0.3f * sin(t * sp * 2.3f))
+                        val tick = t % 7f
+                        if (tick < 0.5f) deg += amp * sin(tick / 0.5f * 6.2832f)   // a quick head tilt
+                        val a = Math.toRadians((deg * edge).toDouble())
+                        val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+                        val dx = x - px; val dy = y - py
+                        x = px + dx * ca - dy * sa
+                        y = py + dx * sa + dy * ca
+                    }
+                    else -> {
+                        y += amp * edge * sin(t * sp + ph)
+                        x += amp * 0.4f * edge * sin(t * sp * 0.5f + ph) * (v - 0.5f)
+                    }
+                }
+                wobVerts[n++] = x; wobVerts[n++] = y
+            }
+            wobBitmap(env.kfFrom, i, w)?.let {
+                wobPaint.alpha = 255
+                c.drawBitmapMesh(it, WOB_N, WOB_N, wobVerts, 0, null, 0, wobPaint)
+            }
+            if (env.kfTo != env.kfFrom && env.kfMix > 0.002f) wobBitmap(env.kfTo, i, w)?.let {
+                wobPaint.alpha = (255 * env.kfMix).toInt()
+                c.drawBitmapMesh(it, WOB_N, WOB_N, wobVerts, 0, null, 0, wobPaint)
+            }
+        }
+        c.restore()
+    }
+
+    // Sparks drifting up from fires and braziers.
+    private val emberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+
+    private fun drawEmbers(c: Canvas) {
+        val e = def.embers ?: return
+        val lit = Keyframes.all[env.kfFrom].lit * (1f - env.kfMix) + Keyframes.all[env.kfTo].lit * env.kfMix
+        val vis = 0.45f + 0.55f * lit
+        c.save()
+        c.concat(toWorld[env.dominant])
+        val wind = env.windKmh * 0.8f
+        var p = 0
+        while (p + 2 < e.size) {
+            val fx = e[p]; val fy = e[p + 1]; val spread = e[p + 2]
+            val count = if (spread > 40f) 14 else 6
+            for (i in 0 until count) {
+                val seed = p * 31 + i * 7
+                val period = 2.2f + hash(seed) * 2.5f
+                val age = ((t + hash(seed + 1) * period) % period) / period
+                val x0 = fx + (hash(seed + 2) - 0.5f) * spread
+                val rise = if (spread > 40f) 260f else 70f + hash(seed + 3) * 40f
+                val x = x0 + sin(age * 9f + i) * 4f + age * wind
+                val y = fy - age * rise
+                val tw = 0.6f + 0.4f * sin(t * 13f + i * 2.1f)
+                val a = (if (age < 0.1f) age / 0.1f else 1f) * (1f - age) * tw * vis
+                emberPaint.color = if (hash(seed + 4) < 0.5f) 0xFFFFB347.toInt() else 0xFFFF7A2E.toInt()
+                emberPaint.alpha = (230 * a).toInt()
+                c.drawCircle(x, y, 1.2f + 1.3f * (1f - age), emberPaint)
+            }
+            p += 3
+        }
+        c.restore()
+    }
+
+    // A flock of birds crossing the sky now and then, behind the land.
+    private val birdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 2.2f; strokeCap = Paint.Cap.ROUND; color = 0xFF1A1420.toInt()
+    }
+    private val birdPath = Path()
+
+    private fun drawBirds(c: Canvas, dom: Int) {
+        val b = def.birds ?: return
+        val night = env.weight(Env.NIGHT)
+        if (night > 0.7f) return
+        val cycle = 55f
+        val n = (t / cycle).toInt()
+        val u = (t % cycle) / 22f            // crossing takes 22 s, then the sky is empty a while
+        if (u > 1f) return
+        val ltr = hash(n * 3 + def.id) < 0.5f
+        val baseY = b[2] + (b[3] - b[2]) * hash(n * 5 + 1)
+        val span = b[1] - b[0] + 160f
+        val lead = if (ltr) b[0] - 80f + u * span else b[1] + 80f - u * span
+        val flock = 4 + (hash(n * 7 + 2) * 5).toInt()
+        c.save()
+        c.concat(toWorld[dom])
+        birdPaint.alpha = (200 * (1f - night / 0.7f)).toInt()
+        for (i in 0 until flock) {
+            // a loose V that keeps shifting a little
+            val row = (i + 1) / 2
+            val side = if (i % 2 == 0) 1f else -1f
+            val bx = lead - (if (ltr) 1f else -1f) * row * 22f + sin(t * 0.7f + i) * 4f
+            val by = baseY + side * row * 13f + sin(t * 0.9f + i * 1.3f) * 3f
+            val flap = sin(t * 7f + i * 1.7f)
+            val sz = 7f + hash(i + n) * 3f
+            birdPath.reset()
+            birdPath.moveTo(bx - sz, by - flap * sz * 0.6f)
+            birdPath.quadTo(bx - sz * 0.4f, by - sz * 0.3f, bx, by)
+            birdPath.quadTo(bx + sz * 0.4f, by - sz * 0.3f, bx + sz, by - flap * sz * 0.6f)
+            c.drawPath(birdPath, birdPaint)
         }
         c.restore()
     }
@@ -1411,5 +1565,6 @@ class Scene(private val ctx: Context) {
         const val CLOUD_W = 360f
         private const val TAIL_MX = 8
         private const val TAIL_MY = 4
+        private const val WOB_N = 10
     }
 }

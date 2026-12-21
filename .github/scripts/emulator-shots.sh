@@ -42,10 +42,12 @@ shot 21-porch-cloudy      --ei scene 1 --ei time 3 --ei sky 2 --ei wind 1
 shot 30-nile-night   --ei scene 3 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
 shot 31-nile-midday  --ei scene 3 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
 shot 32-nile-sunset  --ei scene 3 --ei time 3 --ei sky 0 --ei wind 1
+for i in 1 2 3; do sleep 0.8; adb exec-out screencap -p > "shots/34-nile-motion-$i.png"; done
 shot 33-nile-rain    --ei scene 3 --ei time 2 --ei sky 5 --ei wind 2
 shot 40-greek-night   --ei scene 4 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
 shot 41-greek-midday  --ei scene 4 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
 shot 42-greek-sunset  --ei scene 4 --ei time 3 --ei sky 0 --ei wind 1
+for i in 1 2 3; do sleep 0.8; adb exec-out screencap -p > "shots/44-greek-motion-$i.png"; done
 shot 43-greek-rain    --ei scene 4 --ei time 2 --ei sky 5 --ei wind 2
 shot 50-neon-night   --ei scene 5 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
 for i in 1 2 3 4 5 6; do sleep 0.5; adb exec-out screencap -p > "shots/54-neon-tail-$i.png"; done
@@ -55,10 +57,12 @@ shot 53-neon-rain    --ei scene 5 --ei time 2 --ei sky 5 --ei wind 2
 shot 60-pirate-night   --ei scene 6 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
 shot 61-pirate-midday  --ei scene 6 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
 shot 62-pirate-sunset  --ei scene 6 --ei time 3 --ei sky 0 --ei wind 1
+for i in 1 2 3; do sleep 0.8; adb exec-out screencap -p > "shots/64-pirate-motion-$i.png"; done
 shot 63-pirate-rain    --ei scene 6 --ei time 2 --ei sky 5 --ei wind 2
 shot 70-wasteland-night   --ei scene 7 --ei time 4 --ei sky 0 --ei wind 1 --ei temp 3 --ei season 2
 shot 71-wasteland-midday  --ei scene 7 --ei time 1 --ei sky 1 --ei wind 2 --ei temp 3 --ei season 1
 shot 72-wasteland-sunset  --ei scene 7 --ei time 3 --ei sky 0 --ei wind 1
+for i in 1 2 3; do sleep 0.8; adb exec-out screencap -p > "shots/74-wasteland-motion-$i.png"; done
 shot 73-wasteland-rain    --ei scene 7 --ei time 2 --ei sky 5 --ei wind 2
 
 # A whole fast day (2 minutes), one picture every 10 seconds.

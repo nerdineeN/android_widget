@@ -62,6 +62,15 @@ class SceneDef(
      * 1 flicker, 2 light runs across, 3 buzz, 4 hologram glitch). Region i's tubes are "<prefix>fx<i>.png".
      */
     val fx: List<FloatArray> = emptyList(),
+    /** Sparks rising from fires: x, y, spread triples in painting pixels. */
+    val embers: FloatArray? = null,
+    /** Where a flock of birds now and then crosses the sky: x0, x1, y0, y1 (they pass behind the land). */
+    val birds: FloatArray? = null,
+    /**
+     * Parts of the painting that sway in place: x0, y0, x1, y1, kind (0 flutters from its top edge,
+     * 1 nods about a pivot, 2 bobs up and down), size (pixels, or degrees for a nod), speed, pivot x, pivot y.
+     */
+    val wobble: List<FloatArray> = emptyList(),
 )
 
 /**
@@ -101,6 +110,7 @@ object Keyframes {
         flowers = floatArrayOf(60f, 1090f, 120f, 1180f, 170f, 1260f, 40f, 1300f, 110f, 1340f, 905f, 1080f, 920f, 1130f, 200f, 1320f),
         steam = floatArrayOf(652f, 1112f),
         tail = floatArrayOf(546f, 788f, 46f, 134f, 562f, 799f, 7f),   // the horse swishes its tail
+        birds = f(150f, 941f, 120f, 520f),
     )
 
     const val TAKE_TURNS = 2
@@ -125,6 +135,9 @@ object Keyframes {
         fogBands = f(720f, 900f),
         flowers = f(430f, 1050f, 600f, 1150f, 300f, 900f, 150f, 1250f, 560f, 950f, 800f, 1150f),
         steam = null,
+        embers = f(420f, 812f, 12f, 28f, 800f, 7f, 718f, 983f, 9f, 292f, 1192f, 7f),
+        birds = f(450f, 941f, 170f, 520f),
+        wobble = listOf(f(8f, 350f, 100f, 700f, 0f, 2.5f, 1.6f), f(750f, 770f, 860f, 870f, 2f, 1.6f, 1.1f)),
     )
 
     /** Greek hillside temple, waterfalls into the sea. */
@@ -139,6 +152,9 @@ object Keyframes {
         fogBands = f(700f, 880f),
         flowers = f(900f, 1000f, 850f, 1050f, 560f, 850f, 600f, 900f, 180f, 300f, 300f, 200f),
         steam = null,
+        embers = f(162f, 612f, 10f, 481f, 842f, 11f),
+        birds = f(380f, 941f, 140f, 600f),
+        wobble = listOf(f(130f, 0f, 520f, 260f, 0f, 2f, 1.2f), f(820f, 960f, 941f, 1160f, 0f, 2f, 1.4f), f(796f, 858f, 872f, 918f, 2f, 1.5f, 1.1f)),
     )
 
     /** Neon city balcony at night: lantern, waterfall, the cat on the railing (its tail swishes). */
@@ -176,6 +192,13 @@ object Keyframes {
         fogBands = f(830f, 960f),
         flowers = f(60f, 1000f, 100f, 1100f, 40f, 300f, 130f, 80f, 200f, 1200f),
         steam = null,
+        birds = f(250f, 941f, 380f, 620f),
+        wobble = listOf(
+            f(420f, 110f, 941f, 350f, 0f, 3f, 1.4f),               // the torn canvas overhead
+            f(0f, 330f, 190f, 510f, 0f, 1.5f, 1.7f),               // skull flag
+            f(250f, 668f, 315f, 728f, 1f, 5f, 0.9f, 272f, 726f),   // the parrot nods
+            f(700f, 540f, 941f, 900f, 2f, 1.2f, 0.8f),             // the ship rides the swell
+        ),
     )
 
     /** The red ruined city: spires, bridges, waterfalls, the cat. */
@@ -190,6 +213,10 @@ object Keyframes {
         fogBands = f(800f, 950f, 1100f),
         flowers = f(100f, 200f, 200f, 500f, 300f, 900f, 150f, 700f),
         steam = null,
+        embers = f(300f, 1120f, 140f, 680f, 1000f, 160f),
+        birds = f(500f, 941f, 120f, 560f),
+        fx = listOf(f(368f, 1143f, 447f, 1217f, 4f)),               // the tablet's hologram glitches
+        wobble = listOf(f(15f, 240f, 205f, 730f, 0f, 2.5f, 1.3f), f(548f, 755f, 602f, 845f, 0f, 1.5f, 1.6f), f(805f, 950f, 855f, 1065f, 0f, 1.5f, 1.5f)),
     )
 
     /** Every painting, in the order the app lists them. */
