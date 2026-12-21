@@ -114,6 +114,23 @@ if name == 'neon':
     sky[..., 0] += detail[..., 0] * 0.6; sky[..., 1:] += detail[..., 1:] * 0.35
     skyb = cv2.cvtColor(np.clip(sky, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
     out = Oc * (1 - a[..., None]) + skyb * a[..., None]
+    # Dusk haze: the far, unlit towers take on the sky's colour (air between us and them),
+    # most of all where Melissa marked them, so dim navy shapes don't sit against a pink sky.
+    lum0 = cv2.cvtColor(np.clip(Oc, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
+    dim = np.clip((110 - lum0) / 50, 0, 1) * (1 - warm)
+    hz = dim * 0.45
+    if C.get('haze_marks'):
+        mk = np.load(C['haze_marks']).astype(np.float32)
+        mk = cv2.GaussianBlur(cv2.dilate(mk, np.ones((25, 25), np.uint8)), (0, 0), 10)
+        hz = np.maximum(hz, dim * np.clip(mk * 1.5, 0, 0.8))
+    far = np.clip((C['R'] - yy) / 60, 0, 1) * np.clip((xx - 250) / 20, 0, 1)
+    hz *= far * (1 - a)
+    hz = cv2.GaussianBlur(hz, (0, 0), 1.2)
+    labo = cv2.cvtColor(np.clip(out, 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
+    labs = cv2.cvtColor(skyb.astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
+    tint = labs.copy(); tint[..., 0] = labo[..., 0] * 0.55 + labs[..., 0] * 0.45
+    tint = cv2.cvtColor(np.clip(tint, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
+    out = out * (1 - hz[..., None]) + tint * hz[..., None]
     cv2.imwrite(f'/tmp/ns/{name}_sunset.png', np.clip(out, 0, 255).astype(np.uint8))
 else:
     cv2.imwrite(f'/tmp/ns/{name}_sunset.png', np.clip(Oc, 0, 255).astype(np.uint8))
